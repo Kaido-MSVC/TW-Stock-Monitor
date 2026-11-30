@@ -1,0 +1,13 @@
+/node_modules/
+/backend/webdist/
+/dist/
+/build/
+/backend/twstockmonitor_windows_amd64.syso
+/.impeccable/
+/PRODUCT.md
+/DESIGN.md
+/TW Stock Monitor v0.1.0 開發規格.md
+/TW Stock Monitor v0.1.0 發布前最終檢查.md
+/.env
+/.env.*
+*.sqlite*

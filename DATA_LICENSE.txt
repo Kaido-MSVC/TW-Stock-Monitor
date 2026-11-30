@@ -1,0 +1,22 @@
+TW Stock Monitor 官方行情顯名聲明
+
+臺灣證券交易所／金融監督管理委員會證券期貨局。2026 年查核之資料集如下。
+各筆資料實際年份與日期依程式及 CSV 所列交易日期，官方端點未提供資料集版本號。
+
+上市個股日成交資訊
+https://data.gov.tw/dataset/11549
+https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL
+
+上市個股日本益比、殖利率及股價淨值比（依代碼查詢）
+https://data.gov.tw/dataset/11547
+https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL
+
+集中市場每日市場成交資訊
+https://data.gov.tw/dataset/11672
+https://openapi.twse.com.tw/v1/exchangeReport/FMTQIK
+
+上述資料依政府資料開放授權條款－第1版公開釋出。使用者於遵守該授權條款及顯名條件下使用。
+https://data.gov.tw/license
+
+本程式將欄位正規化、計算漲跌幅及移動平均線，並可匯出衍生資料。
+
