@@ -24,7 +24,7 @@ import (
 	"unicode"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 var (
 	errBusy     = errors.New("已有更新作業執行中")
@@ -33,14 +33,17 @@ var (
 )
 
 type app struct {
-	store        *store
-	ctx          context.Context
-	stop         context.CancelFunc
-	download     func(context.Context) (Snapshot, error)
-	host         string
-	dev          bool
-	token        string
-	historySlots chan struct{}
+	store          *store
+	ctx            context.Context
+	stop           context.CancelFunc
+	download       func(context.Context) (Snapshot, error)
+	host           string
+	dev            bool
+	token          string
+	historySlots   chan struct{}
+	analysisWrite  chan struct{}
+	downloadIndex  func(context.Context) ([]Bar, error)
+	lastIndexStart time.Time // 由 analysisWrite 保護。
 
 	mu           sync.Mutex
 	lastStart    time.Time
@@ -50,10 +53,12 @@ type app struct {
 func newApp(ctx context.Context, stop context.CancelFunc, db *store, host string, dev bool) *app {
 	var b [32]byte
 	rand.Read(b[:])
+	source := newTWSE()
 	return &app{
 		ctx: ctx, stop: stop, store: db, host: host, dev: dev,
-		token: hex.EncodeToString(b[:]), download: newTWSE().download,
-		historySlots: make(chan struct{}, 2),
+		token: hex.EncodeToString(b[:]), download: source.download,
+		historySlots:  make(chan struct{}, 2),
+		analysisWrite: make(chan struct{}, 1), downloadIndex: source.downloadIndex,
 	}
 }
 
@@ -133,6 +138,10 @@ func (a *app) handler(web fs.FS) http.Handler {
 		data, err := a.store.history(r.Context(), code)
 		respond(w, data, err)
 	}))
+	mux.HandleFunc("GET /api/analysis/{code}", a.limitHistory(a.analysisHandler))
+	mux.HandleFunc("POST /api/analysis/{code}/refresh", a.refreshAnalysisHandler)
+	mux.HandleFunc("POST /api/analysis/{code}/import", a.limitHistory(a.importAnalysisHandler))
+	mux.HandleFunc("POST /api/analysis/{code}/clear", a.limitHistory(a.clearAnalysisHandler))
 	mux.HandleFunc("GET /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		data, err := a.store.settings(r.Context())
 		respond(w, data, err)

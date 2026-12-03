@@ -67,6 +67,8 @@ type Snapshot struct {
 type twse struct {
 	client *http.Client
 	now    func() time.Time
+	gate   chan struct{}
+	next   *time.Time
 }
 
 func newTWSE() twse {
@@ -74,21 +76,42 @@ func newTWSE() twse {
 		client: &http.Client{Timeout: 9 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		}},
-		now: time.Now,
+		now:  time.Now,
+		gate: make(chan struct{}, 1),
+		next: new(time.Time),
 	}
 }
 
 func (s twse) fetch(ctx context.Context, endpoint string) ([]map[string]string, error) {
+	path := "exchangeReport/" + endpoint
 	switch endpoint {
 	case quoteSource, ratioSource, marketSource:
+	case indexOpenAPI:
+		path = indexOpenAPI
 	default:
 		return nil, errors.New("unknown data source")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://openapi.twse.com.tw/v1/exchangeReport/"+endpoint, nil)
+	select {
+	case s.gate <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() { <-s.gate }()
+	if wait := time.Until(*s.next); wait > 0 {
+		timer := time.NewTimer(wait)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://openapi.twse.com.tw/v1/"+path, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
+	defer func() { *s.next = time.Now().Add(350 * time.Millisecond) }()
 	resp, err := s.client.Do(req)
 	if err != nil {
 		return nil, err
@@ -246,15 +269,6 @@ func (s twse) download(ctx context.Context) (Snapshot, error) {
 	var out Snapshot
 	now := s.now()
 	for _, endpoint := range []string{quoteSource, ratioSource, marketSource} {
-		if endpoint != quoteSource {
-			timer := time.NewTimer(350 * time.Millisecond)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				return Snapshot{}, ctx.Err()
-			case <-timer.C:
-			}
-		}
 		rows, err := s.fetch(ctx, endpoint)
 		if err == nil {
 			switch endpoint {

@@ -15,8 +15,17 @@ https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL
 https://data.gov.tw/dataset/11672
 https://openapi.twse.com.tw/v1/exchangeReport/FMTQIK
 
+發行量加權股價指數歷史資料（OpenAPI 提供最新月份）
+https://data.gov.tw/dataset/11755
+https://openapi.twse.com.tw/v1/indicesReport/MI_5MINS_HIST
+
 上述資料依政府資料開放授權條款－第1版公開釋出。使用者於遵守該授權條款及顯名條件下使用。
 https://data.gov.tw/license
 
 本程式將欄位正規化、計算漲跌幅及移動平均線，並可匯出衍生資料。
 
+
+v0.2.0 可在本機匯入使用者從證交所網站下載的歷史報表 CSV。
+網站歷史報表依個別資料的適用條款使用，請參閱證交所網站使用條款及指數聲明。
+https://www.twse.com.tw/zh/terms/use.html
+匯入的資料不隨軟體封裝或透過既有 CSV 匯出功能提供。

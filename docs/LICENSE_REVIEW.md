@@ -20,3 +20,7 @@
 
 按實際 Windows EXE 的 Go 模組表及 npm 指定版本，比對全部 39 份既有第三方檔案與 Go 模組快取、Go 工具鏈、npm 套件及 TradingView 官方標籤的原文 SHA-256，均相符。Vue、fancy-canvas 和 Lightweight Charts 為瀏覽器執行期元件。TypeScript、Vite、vue-tsc、Playwright 與其他測試／建置工具只存在於開發環境。附帶的 SQLite／modernc 上游彙整授權聲明涵蓋上游模組圖中的其他工具及測試項目。可散布成品附上實際連入或嵌入元件的聲明。
 
+
+## v0.2.0 正式發布複核
+
+專案 MIT 條文與本機 SPDX 範本及已公開 v0.1.0 內容相符。執行期相依版本及 39 份第三方聲明沿用已核對的版本。新增指數 OHLC 使用資料集 11755 的最新月份 OpenAPI，依政府資料開放授權條款－第 1 版提供。既有三個 OpenAPI 資料集維持相同授權與顯名。歷史 CSV 由使用者依證交所適用條款自行取得，匯入內容只存於本機，正式 ZIP 未包含這些資料。 [資料來源](DATA_SOURCES.md) · [證交所網站使用條款](https://www.twse.com.tw/zh/terms/use.html)

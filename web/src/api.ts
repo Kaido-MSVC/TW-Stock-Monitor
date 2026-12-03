@@ -21,11 +21,12 @@ export async function request<T>(path: string, signal?: AbortSignal): Promise<T>
   return (await apiFetch(path, { signal })).json() as Promise<T>
 }
 
-export async function mutate<T>(path: string, method: 'POST' | 'PUT', body: object = {}): Promise<T> {
+export async function mutate<T>(path: string, method: 'POST' | 'PUT', body: object = {}, signal?: AbortSignal): Promise<T> {
   const response = await apiFetch(path, {
     method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal,
   })
   return response.json() as Promise<T>
 }

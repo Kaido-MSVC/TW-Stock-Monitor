@@ -1,20 +1,22 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Chart from './MarketChart.vue'
+import HistoryPanel from './HistoryPanel.vue'
 import QuoteTable from './QuoteTable.vue'
 import { connect, downloadCSV, mutate, request } from './api'
 import { amount, direction, format, signed, sortQuotes } from './quotes'
 import type { SortKey } from './quotes'
-import type { Average, Dashboard, Quote, Settings } from './types'
+import type { Dashboard, Quote, Settings } from './types'
 import { t } from './strings'
 
-const views = ['overview','stocks','detail','watch','settings','about'] as const
+const views = ['overview','stocks','detail','watch','index','settings','about'] as const
 type View = typeof views[number]
-const icons = ['▦','☷','⌁','☆','⚙','ⓘ']
+const icons = ['▦','☷','⌁','☆','⌁','⚙','ⓘ']
 const sources = [
   { name: t.quoteData, code: 'STOCK_DAY_ALL', id: 11549 },
   { name: t.ratioData, code: 'BWIBBU_ALL', id: 11547 },
   { name: t.marketData, code: 'FMTQIK', id: 11672 },
+  { name: '發行量加權股價指數歷史資料', code: 'MI_5MINS_HIST', id: 11755 },
 ]
 const view = ref<View>('overview')
 const dashboard = ref<Dashboard>({ date:'', downloaded:'', ratioDate:'', quotes:[], markets:[], watchlist:[] })
@@ -23,9 +25,7 @@ const version = ref('')
 const search = ref('')
 const symbol = ref('')
 const history = ref<Quote[]>([])
-const days = ref(0)
-const chartKeys: Average[] = ['ma5','ma10','ma20']
-const averages = ref<Average[]>([...chartKeys])
+const lookupCode = ref('')
 const stockMetrics = ['open','high','low','volume','value','trades','pe','yield','pb'] as const
 const page = ref(1)
 const pageSize = 25
@@ -34,7 +34,6 @@ const minYield = ref<number | ''>('')
 const sorted = ref<{key:SortKey;desc:boolean}>({ key:'code', desc:false })
 const popularSort = ref<{key:SortKey;desc:boolean}>({ key:'value', desc:true })
 const loading = ref(true)
-const loadingHistory = ref(false)
 const updating = ref(false)
 const saving = ref(false)
 const exited = ref(false)
@@ -67,7 +66,6 @@ const breadth = computed(() => {
   for (const q of dashboard.value.quotes) result[q.change == null ? 'missing' : q.change === 0 ? 'flat' : q.change > 0 ? 'up' : 'down']++
   return result
 })
-const ranges = computed(() => [5,20,60,120,250].filter(n => n < history.value.length))
 watch(dark, value => { document.documentElement.dataset.theme = value ? 'dark' : 'light' }, { immediate:true })
 watch([search,maxPE,minYield,sorted,view], () => { page.value = 1 })
 watch(pages, value => { page.value = Math.min(page.value,value) })
@@ -84,12 +82,13 @@ async function exportCSV(code?: string) {
 function go(id: View) {
   view.value = id
   search.value = ''
-  if (id === 'detail' && symbol.value) void loadHistory()
+  if (id === 'detail' && symbol.value && !dashboard.value.quotes.some(q => q.code === symbol.value)) void loadHistory()
+  else historyRequest?.abort()
   window.scrollTo(0,0)
 }
 function searchStocks() { if (view.value !== 'watch') view.value = 'stocks' }
 function selectStock(code: string) {
-  if (symbol.value !== code) { history.value = []; days.value = 0 }
+  if (symbol.value !== code) history.value = []
   symbol.value = code
   go('detail')
 }
@@ -97,14 +96,11 @@ async function loadHistory() {
   historyRequest?.abort()
   const controller = new AbortController()
   historyRequest = controller
-  loadingHistory.value = true
   try {
     const data = await request<Quote[]>('/history/' + encodeURIComponent(symbol.value),controller.signal)
     if (!controller.signal.aborted) history.value = data
   } catch (error) {
     if (!controller.signal.aborted) fail(error)
-  } finally {
-    if (!controller.signal.aborted) loadingHistory.value = false
   }
 }
 function sort(key: SortKey, overview = false) {
@@ -132,7 +128,7 @@ async function update() {
   try {
     await mutate('/update','POST')
     await reload()
-    if (view.value === 'detail' && symbol.value) await loadHistory()
+    if (view.value === 'detail' && symbol.value && !latest.value) await loadHistory()
     message.value = t.didUpdate
   } catch (error) { message.value = ''; fail(error) }
   finally { updating.value = false }
@@ -155,9 +151,6 @@ async function applySettings(next: Settings) {
 function cycleTheme() {
   void applySettings({ ...settings.value, theme:themeOptions[(themeOptions.indexOf(settings.value.theme) + 1) % 3] })
 }
-function toggleAverage(key: Average) {
-  averages.value = averages.value.includes(key) ? averages.value.filter(x => x !== key) : [...averages.value,key]
-}
 async function quit() {
   if (!window.confirm(t.quitConfirm)) return
   try { await mutate('/quit','POST'); exited.value = true }
@@ -179,7 +172,7 @@ async function checkForAutoUpdate() {
     const meta = await request<Pick<Dashboard, 'downloaded'>>('/metadata')
     if (meta.downloaded === dashboard.value.downloaded) return
     await reload()
-    if (view.value === 'detail' && symbol.value) await loadHistory()
+    if (view.value === 'detail' && symbol.value && !latest.value) await loadHistory()
   } catch (error) { fail(error) }
 }
 onMounted(() => {
@@ -201,8 +194,8 @@ onBeforeUnmount(() => {
       <button class="brand" type="button" @click="go('overview')"><img src="/mark.svg" alt="" width="38" height="38"><span><strong>{{ t.product }}</strong><small>{{ t.subbrand }}</small></span></button>
       <nav :aria-label="t.workspace">
         <template v-for="(id,i) of views" :key="id">
-          <p v-if="i === 0 || i === 4">{{ i === 0 ? t.workspace : t.help }}</p>
-          <button type="button" :aria-current="view === id ? 'page' : undefined" @click="go(id)"><span aria-hidden="true" class="nav-icon">{{ icons[i] }}</span>{{ t[id] }}</button>
+          <p v-if="i === 0 || i === 5">{{ i === 0 ? t.workspace : t.help }}</p>
+          <button type="button" :aria-current="view === id ? 'page' : undefined" @click="go(id)"><span aria-hidden="true" class="nav-icon">{{ icons[i] }}</span>{{ id === 'index' ? '加權指數' : t[id] }}</button>
         </template>
       </nav>
       <div class="sidebar-foot"><small>{{ t.dataOrigin }}</small><span>{{ t.source }} OpenAPI</span><small v-if="version">v{{ version }}</small></div>
@@ -222,7 +215,7 @@ onBeforeUnmount(() => {
         <div v-if="problem" class="status error" role="alert">{{ problem }} <button v-if="!version" type="button" class="text-button" @click="initialize">{{ t.retry }}</button></div>
         <div v-else-if="message" class="status" role="status">{{ message }}</div>
         <div class="page-heading">
-          <div><h1>{{ view === 'detail' && latest ? latest.name : t[view] }} <span v-if="view === 'detail' && latest" class="symbol">{{ latest.code }}</span></h1>
+          <div><h1>{{ view === 'index' ? '加權指數歷史分析' : view === 'detail' && latest ? latest.name : t[view] }} <span v-if="view === 'detail' && symbol" class="symbol">{{ symbol }}</span></h1>
             <p v-if="view === 'overview'">{{ t.overviewHint }}</p><p v-if="view === 'detail' && latest">{{ latest.date }} · {{ t.rawPrice }}</p></div>
           <span v-if="view === 'overview' || view === 'stocks'" class="date-chip">{{ t.tradingDay }} <strong>{{ dashboard.date || t.none }}</strong></span>
           <div v-if="view === 'detail' && latest" class="heading-actions">
@@ -243,7 +236,7 @@ onBeforeUnmount(() => {
             <button type="button" class="button primary" :disabled="loading || updating" @click="update">{{ updating ? t.updating : t.update }}</button>
           </section>
           <section v-if="dashboard.markets.length" class="panel chart-panel">
-            <div class="section-head"><h2>{{ t.chartIndex }}</h2><small>{{ t.marketDay }} {{ market?.date }}</small></div><Chart :markets="dashboard.markets" :dark="dark" :days="0" />
+            <div class="section-head"><h2>{{ t.chartIndex }}</h2><div class="chart-options"><small>{{ t.marketDay }} {{ market?.date }}</small><button class="text-button" type="button" @click="go('index')">歷史 K 線 →</button></div></div><Chart :markets="dashboard.markets" :dark="dark" />
           </section>
           <section v-if="dashboard.quotes.length" class="panel">
             <div class="section-head"><h2>{{ t.popular }}</h2><button class="text-button" type="button" @click="go('stocks')">{{ t.seeAll }} →</button></div>
@@ -267,16 +260,14 @@ onBeforeUnmount(() => {
           <section v-if="latest" class="panel detail-summary"><div class="stock-price"><small>{{ t.close }}</small><strong>{{ format(latest.close) }}</strong><b :class="direction(latest.change)">{{ signed(latest.change) }} · {{ signed(latest.percent, '%') }}</b></div>
             <dl class="stock-grid"><div v-for="key in stockMetrics" :key="key"><dt>{{ t[key] }}</dt><dd>{{ format(latest[key],key === 'yield' ? '%' : '') }}</dd></div></dl>
           </section>
-          <section v-if="symbol" class="panel chart-panel">
-            <div class="section-head chart-head"><h2>{{ t.chartStock }}</h2><div class="chart-options">
-              <button v-for="key in chartKeys" :key="key" class="button ma" :class="key" :aria-pressed="averages.includes(key)" type="button" @click="toggleAverage(key)">{{ key.toUpperCase() }}</button>
-              <select v-model.number="days" :aria-label="t.chartRange"><option :value="0">{{ t.all }}</option><option v-for="n in ranges" :key="n" :value="n">{{ t.days(n) }}</option></select>
-            </div></div>
-            <p v-if="loadingHistory && !history.length" class="empty">{{ t.checkCache }}</p><Chart v-else :quotes="history" :dark="dark" :days="days" :averages="averages" />
-            <p class="chart-note">{{ history.length ? t.points(history.length) : t.noHistory }} · {{ t.rawPrice }}</p>
-          </section>
+          <form class="history-lookup chart-options" @submit.prevent="selectStock(lookupCode.trim().toUpperCase())">
+            <label class="history-filter">上市證券代號 <input v-model="lookupCode" maxlength="12" pattern="[0-9A-Za-z]{2,12}" placeholder="例如 2330" required></label>
+            <button class="button" type="submit">查詢個股</button>
+          </form>
+          <HistoryPanel v-if="symbol" :key="symbol" :code="symbol" :dark="dark" :snapshot="dashboard.downloaded" @refreshed="reload().catch(fail)" />
           <p v-else class="panel empty">{{ t.noDetail }}</p>
         </template>
+        <HistoryPanel v-else-if="view === 'index'" code="TAIEX" :dark="dark" :snapshot="dashboard.downloaded" />
         <section v-else-if="view === 'settings'" class="panel">
           <div class="setting-row"><h2>{{ t.theme }}</h2><div class="theme-options"><button v-for="option in themeOptions" :key="option" class="button" type="button" :aria-pressed="settings.theme === option" :disabled="saving || loading" @click="applySettings({ ...settings, theme:option })">{{ t[option] }}</button></div></div>
           <label class="setting-row"><div><strong>{{ t.auto }}</strong><p>{{ t.autoHint }}</p></div><input type="checkbox" :checked="settings.auto" :disabled="saving || loading" @change="applySettings({ ...settings, auto:($event.target as HTMLInputElement).checked })"></label>

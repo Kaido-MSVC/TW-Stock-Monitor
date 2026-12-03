@@ -43,7 +43,7 @@ function count(selector,n,page) {
 async function open(page,address) {
   const start = performance.now()
   await page.goto(address)
-  await page.locator('.sidebar-foot small').filter({ hasText:'v0.1.0' }).waitFor({ state:'attached' })
+  await page.locator('.sidebar-foot small').filter({ hasText:'v0.2.0' }).waitFor({ state:'attached' })
   assert.equal(new URL(page.url()).hash,'')
   return performance.now() - start
 }
@@ -105,7 +105,7 @@ try {
   assert.equal((await page.request.get(first.origin + '/api/session')).status(),401)
   assert.equal((await page.request.get(first.origin + '/monitor.sqlite')).status(),404)
   await page.reload()
-  await page.locator('.sidebar-foot small').filter({hasText:'v0.1.0'}).waitFor()
+  await page.locator('.sidebar-foot small').filter({hasText:'v0.2.0'}).waitFor()
   await page.screenshot({path:join(output,'first-launch.png')})
   const lock = spawnSync(exe,flags,{ env:baseEnv,encoding:'utf8',windowsHide:true,timeout:3000 })
   assert.equal(lock.status,1)
@@ -170,6 +170,33 @@ try {
   await page.locator('.chart-canvas canvas').first().waitFor()
   await page.locator('.page-heading').getByText('未還原股價',{exact:false}).waitFor()
   await page.getByText('目前只有一筆完整的日 K 線。',{exact:false}).waitFor()
+  const officialCSV = process.env.TWSTOCK_OFFICIAL_CSV
+  if (officialCSV) {
+    await page.getByText('匯入官方 CSV 與管理快取').click()
+    await page.locator('input[type=file]').setInputFiles(join(officialCSV,'official-stock.csv'))
+    await page.getByText(/已匯入 21 筆/).waitFor()
+    const november = '?start=2026-11-01&end=2026-11-30'
+    const imported = await page.request.get(first.origin + '/api/analysis/2330' + november,{headers:first.auth})
+    assert.equal(imported.status(),200)
+    assert.deepEqual((await imported.json()).bars.at(-1),{
+      date:'2026-11-30',open:2225,high:2295,low:2205,close:2280,volume:67300182,
+    })
+    await page.getByRole('combobox',{name:'歷史期間'}).selectOption('custom')
+    await page.getByLabel('起日').fill('2026-11-02')
+    await page.getByLabel('迄日').fill('2026-11-30')
+    await page.getByRole('button',{name:'查詢',exact:true}).click()
+    await page.getByText(/21 根 K 線/).waitFor()
+    await page.getByRole('button',{name:'週 K',exact:true}).click()
+    await page.getByText(/5 根 K 線/).waitFor()
+    await page.locator('.chart-legend').getByText('未完整週期',{exact:true}).waitFor()
+    await page.getByText(/週 K 以週一至週日分組/).waitFor()
+    await page.getByRole('button',{name:'月 K',exact:true}).click()
+    await page.getByText(/1 根 K 線/).waitFor()
+    await page.locator('.chart-legend').getByText('未完整週期',{exact:true}).waitFor()
+    await page.getByText(/月 K 依曆月分組/).waitFor()
+    await page.getByRole('button',{name:'日 K',exact:true}).click()
+    await page.getByText(/21 根 K 線/).waitFor()
+  }
   const download = page.waitForEvent('download')
   await page.getByRole('button',{name:'匯出 CSV'}).click()
   const csv = await readFile(await (await download).path(),'utf8')
@@ -182,8 +209,26 @@ try {
   await page.screenshot({path:join(output,'stock-dark.png'),fullPage:true})
   await page.setViewportSize({width:390,height:844})
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  const chartCell = page.locator('.chart-canvas table td').first()
+  assert.equal(await chartCell.evaluate(td => getComputedStyle(td).padding), '0px')
   await page.screenshot({path:join(output,'stock-mobile.png'),fullPage:true})
   await page.setViewportSize({width:1440,height:960})
+  await page.locator('nav').getByRole('button',{name:'加權指數',exact:true}).click()
+  await page.getByRole('button',{name:'重新整理'}).click()
+  await page.getByText('已更新盤後行情。').waitFor()
+  await page.locator('.chart-legend').getByText(/市場成交股數 [0-9]/).waitFor()
+  if (officialCSV) {
+    await page.getByText('匯入官方 CSV 與管理快取').click()
+    await page.locator('input[type=file]').setInputFiles(['official-index.csv','official-volume.csv'].map(n=>join(officialCSV,n)))
+    await page.getByText(/已匯入 42 筆/).waitFor()
+    const imported = await page.request.get(first.origin + '/api/analysis/TAIEX?start=2026-11-01&end=2026-11-30',{headers:first.auth})
+    assert.equal(imported.status(),200)
+    assert.deepEqual((await imported.json()).bars.at(-1),{
+      date:'2026-11-30',open:39904.07,high:41208.27,low:39904.07,close:41119.55,volume:12258192143,
+    })
+  }
+  await page.evaluate(() => scrollTo(0,0))
+  await page.screenshot({path:join(output,'index-dark.png'),fullPage:true})
   metrics.dashboardTab = await heap()
   if (browserCDP) metrics.dashboardRendererPrivateBytes = await rendererBytes(browserCDP)
   await stop(page,first.child)
@@ -202,6 +247,20 @@ try {
   await page.getByRole('button',{name:'更新資料'}).click()
   assert.equal((await offline).status(),502)
   await page.getByRole('alert').filter({hasText:'保留原有快取'}).waitFor()
+  await page.locator('nav').getByRole('button',{name:'加權指數',exact:true}).click()
+  await page.getByRole('button',{name:'重新整理'}).click()
+  await page.getByText('離線／來源異常 ·',{exact:true}).waitFor()
+  await page.locator('.chart-canvas canvas').first().waitFor()
+  await page.screenshot({path:join(output,'index-offline.png'),fullPage:true})
+  await page.getByText('匯入官方 CSV 與管理快取').click()
+  page.once('dialog',dialog=>dialog.dismiss())
+  await page.getByRole('button',{name:'清除歷史快取'}).click()
+  await page.locator('.chart-canvas canvas').first().waitFor()
+  page.once('dialog',dialog=>dialog.accept())
+  await page.getByRole('button',{name:'清除歷史快取'}).click()
+  await page.getByText('已清除這個標的的額外歷史快取。').waitFor()
+  await page.getByRole('button',{name:'清除歷史快取'}).isDisabled().then(assert.ok)
+  await page.locator('nav').getByRole('button',{name:'自選股票'}).click()
   await page.getByRole('button',{name:'移除自選股 '+stock.code}).click()
   await page.getByText('尚無自選股票。',{exact:false}).waitFor()
 
@@ -210,7 +269,7 @@ try {
     const price = 20 + i / 100 + Math.sin(i/12)*6
     return {...stock,date,open:price-0.4,high:price+1,low:price-1,close:price,volume:20000+i,ma5:price-1,ma10:price-2,ma20:price-3}
   })
-  await page.route('**/api/history/*',route => route.fulfill({json:synthetic}))
+  await page.route(/\/api\/analysis\/[^/]+\?/,route => route.fulfill({json:{bars:synthetic,snapshotUpdated:'',indexUpdated:'',imported:'',hasExtra:false,offline:false}}))
   const detail = async code => {
     await lookup.fill(code)
     await page.getByRole('button',{name:code,exact:true}).click()
@@ -219,9 +278,9 @@ try {
   await page.locator('nav').getByRole('button',{name:'上市股票'}).click()
   const chartStart = performance.now()
   await detail(stock.code)
-  await page.getByText('本機共 2500 筆',{exact:false}).waitFor()
+  await page.getByText('2500 根 K 線',{exact:false}).waitFor()
   metrics.chart2500RenderMs = performance.now() - chartStart
-  await page.getByRole('combobox',{name:'歷史期間'}).selectOption('120')
+  await page.getByRole('combobox',{name:'歷史期間'}).selectOption('6')
   const canvas = await page.locator('.chart-canvas').boundingBox()
   assert.ok(canvas)
   await page.mouse.move(canvas.x+canvas.width/2,canvas.y+100)

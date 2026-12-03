@@ -1,4 +1,4 @@
-TW Stock Monitor v0.1.0 third-party notices
+TW Stock Monitor v0.2.0 third-party notices
 
 Frontend runtime embedded in the executable
 - Vue 3.5.46 and Vue shared, reactivity, runtime-core, runtime-dom 3.5.46 (MIT).

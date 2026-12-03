@@ -61,6 +61,10 @@ func openStore(path string) (*store, error) {
 		CREATE TABLE IF NOT EXISTS market (date TEXT PRIMARY KEY, data TEXT NOT NULL);
 		CREATE TABLE IF NOT EXISTS watchlist (code TEXT PRIMARY KEY);
 		CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+		CREATE TABLE IF NOT EXISTS analysis_cache (
+			code TEXT NOT NULL, source TEXT NOT NULL, date TEXT NOT NULL, data TEXT NOT NULL,
+			PRIMARY KEY(code,source,date)
+		) WITHOUT ROWID;
 	`)
 	if err != nil {
 		db.Close()
