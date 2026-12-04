@@ -2,12 +2,14 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import MarketChart from './MarketChart.vue'
 import { mutate, request } from './api'
-import { aggregate, hasPrices, isPartialPeriod, monthsBefore, taipeiDay, withAverages } from './analysis'
+import { aggregate, hasPrices, isPartialPeriod, monthsBefore, taipeiDay } from './analysis'
 import type { AnalysisResult, DateRange, Interval } from './analysis'
-import type { Average } from './types'
+import { averagePeriods, commonClosingDates, defaultPeriods, indicatorLines, indicatorNames, parameterLabels, performance, validPeriods } from './indicators'
+import type { Indicator } from './indicators'
+import { format, signed } from './quotes'
 import { t } from './strings'
 
-const props = defineProps<{ code: string; dark: boolean; snapshot: string }>()
+const props = defineProps<{ code: string; dark: boolean; snapshot: string; otc?: boolean }>()
 const emit = defineEmits<{ refreshed: [] }>()
 const index = computed(() => props.code === 'TAIEX')
 const first = computed(() => index.value ? '1999-01-05' : '2010-01-04')
@@ -27,19 +29,28 @@ const feedback = ref('')
 const problem = ref('')
 const sourceStatus = ref<Pick<AnalysisResult, 'offline' | 'warning'>>()
 const csvInput = ref<HTMLInputElement>()
-const averageKeys: Average[] = ['ma5', 'ma10', 'ma20']
-const averages = ref([...averageKeys])
-const activeAverages = computed(() => interval.value === 'day' ? averages.value : undefined)
+const averages = ref([5, 10, 20])
+const indicator = ref<Indicator | ''>('')
+const periods = ref<number[]>([])
+const parameterError = computed(() => indicator.value !== '' && !validPeriods(indicator.value, periods.value))
+const daily = computed(() => aggregate(result.value?.bars ?? [], 'day'))
+const visible = computed(() => daily.value.filter(bar =>
+  bar.date >= displayedRange.value.start && bar.date <= displayedRange.value.end))
+const analytics = computed(() => interval.value === 'day' && !index.value
+  ? indicatorLines(daily.value, averages.value, indicator.value, periods.value) : [])
+const stats = computed(() => performance(visible.value))
+const compareCode = ref('')
+const comparison = ref<{ code: string; dates: string; left: number; right: number } | null>()
 const points = computed(() => {
-  const bars = aggregate(result.value?.bars ?? [], interval.value)
-  if (interval.value === 'day') return index.value ? bars : withAverages(bars)
+  if (interval.value === 'day') return visible.value
+  const bars = aggregate(visible.value, interval.value)
   return bars.map(bar => ({
     ...bar,
     partialPeriod: isPartialPeriod(bar.date, interval.value, displayedRange.value, today.value),
   }))
 })
 const complete = computed(() => points.value.filter(hasPrices).length)
-const missing = computed(() => (result.value?.bars ?? []).filter(bar => !hasPrices(bar)).length)
+const missing = computed(() => visible.value.filter(bar => !hasPrices(bar)).length)
 let current: AbortController | undefined
 
 function showTime(value: string) {
@@ -50,7 +61,7 @@ function path() {
   return '/analysis/' + encodeURIComponent(props.code)
 }
 function query() {
-  return '?' + new URLSearchParams(range.value).toString()
+  return '?' + new URLSearchParams({ start: first.value, end: range.value.end }).toString()
 }
 async function run(work: (signal: AbortSignal) => Promise<void>) {
   current?.abort()
@@ -78,6 +89,7 @@ async function read(signal: AbortSignal) {
   if (!signal.aborted) {
     result.value = data
     displayedRange.value = requested
+    comparison.value = undefined
   }
 }
 function setRange(choice: typeof preset.value) {
@@ -106,10 +118,11 @@ function refresh() {
     if (signal.aborted) return
     result.value = data
     displayedRange.value = requested
+    comparison.value = undefined
     sourceStatus.value = data
+    if (!index.value) emit('refreshed')
     if (!data.warning) {
       feedback.value = '已更新盤後行情。'
-      if (!index.value) emit('refreshed')
     }
   })
 }
@@ -156,10 +169,30 @@ function clear() {
     feedback.value = '已清除這個標的的額外歷史快取。'
   })
 }
-function toggleAverage(key: Average) {
-  averages.value = averages.value.includes(key) ? averages.value.filter(value => value !== key) : [...averages.value, key]
+function toggleAverage(period: number) {
+  averages.value = averages.value.includes(period)
+    ? averages.value.filter(value => value !== period) : [...averages.value, period].sort((a, b) => a - b)
+}
+function compare() {
+  const code = compareCode.value.trim().toUpperCase()
+  if (code === props.code || !/^[0-9A-Z]{2,12}$/.test(code)) {
+    problem.value = '請輸入另一個有效的證券代號。'
+    return
+  }
+  comparison.value = undefined
+  void run(async signal => {
+    const [left, right] = commonClosingDates(visible.value, aggregate((await request<AnalysisResult>(
+      '/analysis/' + encodeURIComponent(code) + '?' + new URLSearchParams(displayedRange.value), signal)).bars, 'day'))
+    if (signal.aborted) return
+    const a = performance(left).return
+    const b = performance(right).return
+    comparison.value = a === undefined || b === undefined ? null : {
+      code, left: a, right: b, dates: left[0].date + ' ～ ' + left.at(-1)?.date,
+    }
+  })
 }
 
+watch(indicator, value => { periods.value = value ? [...defaultPeriods[value]] : [] })
 watch(() => props.snapshot, () => { if (!busy.value) void run(read) })
 watch(() => props.code, () => {
   result.value = undefined
@@ -193,9 +226,22 @@ onBeforeUnmount(() => current?.abort())
         <button v-if="busy" class="button" type="button" @click="cancel">取消</button>
       </div>
       <div v-if="!index && interval === 'day'" class="chart-options" role="group" aria-label="移動平均線">
-        <button v-for="key in averageKeys" :key="key" class="button ma" :class="key" :aria-pressed="averages.includes(key)"
-          type="button" @click="toggleAverage(key)">{{ key.toUpperCase() }}</button>
+        <button v-for="period in averagePeriods" :key="period" class="button ma" :aria-pressed="averages.includes(period)"
+          type="button" @click="toggleAverage(period)">MA{{ period }}</button>
       </div>
+    </div>
+    <div v-if="!index && interval === 'day'" class="history-controls chart-options">
+      <label class="history-filter">技術指標
+        <select v-model="indicator"><option value="">關閉</option>
+          <option v-for="(label, key) in indicatorNames" :key="key" :value="key">{{ label }}</option>
+        </select>
+      </label>
+      <template v-if="indicator">
+        <label v-for="(label, i) in parameterLabels[indicator]" :key="label" class="history-filter">
+          {{ label }} <input v-model.number="periods[i]" type="number" min="1" :max="indicator === 'bollinger' && i === 1 ? 10 : 240" step="1">
+        </label>
+      </template>
+      <span v-if="parameterError" class="history-error" role="status">請輸入有效週期。MACD 快線須小於慢線。</span>
     </div>
     <form v-if="preset === 'custom'" class="history-controls history-dates" @submit.prevent="searchRange">
       <label class="history-filter">起日 <input v-model="from" type="date" :min="first" :max="to || today" required></label>
@@ -209,23 +255,39 @@ onBeforeUnmount(() => current?.abort())
       <p v-if="sourceStatus?.warning" role="status"><strong v-if="sourceStatus.offline">離線／來源異常 · </strong>{{ sourceStatus.warning }}</p>
       <p v-if="feedback" role="status">{{ feedback }}</p>
     </div>
-    <MarketChart v-if="points.length" :bars="points" :dark="dark" :index="index" :averages="activeAverages" />
-    <p v-else-if="!busy" class="empty">這段期間沒有本機行情。可重新整理近期盤後資料，或匯入指定月份的 CSV。</p>
+    <MarketChart v-if="points.length" :bars="points" :dark="dark" :index="index" :analytics="analytics" />
+    <p v-else-if="!busy" class="empty">這段期間沒有本機行情。可重新整理近期盤後資料。<template v-if="!otc">也可匯入指定月份的 CSV。</template></p>
     <div class="history-meta">
-      <span v-if="result?.bars.length">交易日期 <b>{{ result.bars[0].date }} ～ {{ result.bars.at(-1)?.date }}</b></span>
+      <span v-if="visible.length">交易日期 <b>{{ visible[0].date }} ～ {{ visible.at(-1)?.date }}</b></span>
       <span v-else>查詢區間 <b>{{ range.start }} ～ {{ range.end }}</b></span>
       <span v-if="result?.snapshotUpdated">盤後快照 <time :datetime="result.snapshotUpdated">{{ showTime(result.snapshotUpdated) }}</time></span>
       <span v-if="index && result?.indexUpdated">指數下載 <time :datetime="result.indexUpdated">{{ showTime(result.indexUpdated) }}</time></span>
       <span v-if="result?.imported">CSV 匯入 <time :datetime="result.imported">{{ showTime(result.imported) }}</time></span>
     </div>
-    <p class="chart-note">{{ t.source }} · {{ index ? '加權價格指數 · 成交量為全市場成交股數' : t.rawPrice + '（未調整除權息）' }}
+    <p class="chart-note">{{ otc ? '證券櫃檯買賣中心' : t.source }} · {{ index ? '加權價格指數 · 成交量為全市場成交股數' : t.rawPrice + '（未調整除權息）' }}
       <template v-if="points.length"> · {{ complete }} 根 K 線</template><template v-if="missing"> · {{ missing }} 日缺完整 OHLC</template>
     </p>
+    <dl v-if="visible.length" class="stock-grid history-stats" aria-label="區間績效">
+      <div><dt>收盤報酬率</dt><dd>{{ signed(stats.return, '%') }}</dd></div>
+      <div><dt>區間最高價</dt><dd>{{ format(stats.high) }}</dd></div>
+      <div><dt>區間最低價</dt><dd>{{ format(stats.low) }}</dd></div>
+      <div><dt>最大收盤回撤</dt><dd>{{ format(stats.drawdown, '%') }}</dd></div>
+    </dl>
+    <details v-if="!index && visible.length" class="history-import">
+      <summary>比較歷史績效</summary>
+      <form class="chart-options" @submit.prevent="compare">
+        <label class="history-filter">比較代號 <input v-model="compareCode" maxlength="12" required></label>
+        <button type="submit" class="button" :disabled="busy">比較</button>
+      </form>
+      <p v-if="comparison" role="status">{{ comparison.dates }} · {{ code }} {{ signed(comparison.left, '%') }} · {{ comparison.code }} {{ signed(comparison.right, '%') }}</p>
+      <p v-else-if="comparison === null" role="status">兩個標的至少需要兩個相同日期的有效收盤價。</p>
+      <p class="chart-note">依共同交易日的首尾收盤價計算。使用未還原權息的行情。</p>
+    </details>
     <p v-if="interval !== 'day' && points.length" class="chart-note">
       {{ interval === 'week' ? '週 K 以週一至週日分組' : '月 K 依曆月分組' }}，只彙整查詢區間內的有效行情。
       「未完整週期」表示查詢區間只涵蓋週期的一部分，或週期尚未結束。
     </p>
-    <details class="history-import">
+    <details v-if="!otc" class="history-import">
       <summary>匯入官方 CSV 與管理快取</summary>
       <p>在證交所查詢頁手動下載所需月份的 CSV，依資料適用條款使用。可一次選擇多個月份，程式只在本機匯入。</p>
       <div class="chart-options">

@@ -27,24 +27,25 @@ var stockCode = regexp.MustCompile("^[0-9A-Z]{2,12}$")
 var tradingDateFormat = regexp.MustCompile(`^[0-9]{2,4}(?:[-][0-9]{2}[-][0-9]{2}|/[0-9]{2}/[0-9]{2}|[0-9]{4})$`)
 
 type Quote struct {
-	Code    string   `json:"code"`
-	Name    string   `json:"name"`
-	Date    string   `json:"date"`
-	Open    *float64 `json:"open"`
-	High    *float64 `json:"high"`
-	Low     *float64 `json:"low"`
-	Close   *float64 `json:"close"`
-	Change  *float64 `json:"change"`
-	Percent *float64 `json:"percent"`
-	Volume  *int64   `json:"volume"`
-	Value   *int64   `json:"value"`
-	Trades  *int64   `json:"trades"`
-	PE      *float64 `json:"pe"`
-	PB      *float64 `json:"pb"`
-	Yield   *float64 `json:"yield"`
-	MA5     *float64 `json:"ma5,omitempty"`
-	MA10    *float64 `json:"ma10,omitempty"`
-	MA20    *float64 `json:"ma20,omitempty"`
+	Exchange string   `json:"exchange,omitempty"`
+	Code     string   `json:"code"`
+	Name     string   `json:"name"`
+	Date     string   `json:"date"`
+	Open     *float64 `json:"open"`
+	High     *float64 `json:"high"`
+	Low      *float64 `json:"low"`
+	Close    *float64 `json:"close"`
+	Change   *float64 `json:"change"`
+	Percent  *float64 `json:"percent"`
+	Volume   *int64   `json:"volume"`
+	Value    *int64   `json:"value"`
+	Trades   *int64   `json:"trades"`
+	PE       *float64 `json:"pe"`
+	PB       *float64 `json:"pb"`
+	Yield    *float64 `json:"yield"`
+	MA5      *float64 `json:"ma5,omitempty"`
+	MA10     *float64 `json:"ma10,omitempty"`
+	MA20     *float64 `json:"ma20,omitempty"`
 }
 
 type Market struct {
@@ -62,6 +63,8 @@ type Snapshot struct {
 	Quotes    []Quote
 	Markets   []Market
 	RatioDate string
+	OTC       *Snapshot
+	Warning   string
 }
 
 type twse struct {
@@ -83,11 +86,19 @@ func newTWSE() twse {
 }
 
 func (s twse) fetch(ctx context.Context, endpoint string) ([]map[string]string, error) {
-	path := "exchangeReport/" + endpoint
+	base, path := "https://openapi.twse.com.tw/v1/", "exchangeReport/"+endpoint
+	maxBytes, maxRows := 4<<20, 10000
 	switch endpoint {
 	case quoteSource, ratioSource, marketSource:
 	case indexOpenAPI:
 		path = indexOpenAPI
+	case otcQuotes, otcRatios, otcMarket, otcInstitutional, otcProfile, otcRevenue, otcDividend:
+		base, path = "https://www.tpex.org.tw/openapi/v1/", endpoint
+		if endpoint == otcQuotes {
+			maxBytes, maxRows = 12<<20, 30000
+		}
+	case listedProfile, listedRevenue, listedDividend:
+		path = endpoint
 	default:
 		return nil, errors.New("unknown data source")
 	}
@@ -106,7 +117,7 @@ func (s twse) fetch(ctx context.Context, endpoint string) ([]map[string]string, 
 		case <-timer.C:
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://openapi.twse.com.tw/v1/"+path, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -120,8 +131,7 @@ func (s twse) fetch(ctx context.Context, endpoint string) ([]map[string]string, 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	const maxBytes = 4 << 20
-	b, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, int64(maxBytes)+1))
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +142,7 @@ func (s twse) fetch(ctx context.Context, endpoint string) ([]map[string]string, 
 	if err := json.Unmarshal(b, &rows); err != nil {
 		return nil, err
 	}
-	if len(rows) == 0 || len(rows) > 10000 {
+	if (len(rows) == 0 && endpoint != listedDividend && endpoint != otcDividend) || len(rows) > maxRows {
 		return nil, errors.New("unexpected number of data rows")
 	}
 	return rows, nil

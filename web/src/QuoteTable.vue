@@ -26,7 +26,7 @@ const isWatched = (code: string) => props.watchlist.includes(code)
           <td><button type="button" class="star" :class="{ selected: isWatched(q.code) }" :aria-pressed="isWatched(q.code)"
             :aria-label="(isWatched(q.code) ? t.watchRemove : t.watchAdd) + ' ' + q.code" @click="$emit('toggle', q.code)">{{ isWatched(q.code) ? '★' : '☆' }}</button></td>
           <td><button class="code-link" type="button" @click="$emit('select', q.code)">{{ q.code }}</button></td>
-          <td><button class="name-link" type="button" @click="$emit('select', q.code)">{{ q.name }}</button></td>
+          <td><button class="name-link" type="button" @click="$emit('select', q.code)">{{ q.name }}</button><small v-if="!compact" class="exchange">{{ q.exchange === 'otc' ? '上櫃' : '上市' }}</small></td>
           <td>{{ format(q.close) }}</td><td :class="direction(q.change)">{{ signed(q.change) }}</td>
           <td :class="direction(q.percent)">{{ signed(q.percent, '%') }}</td><td>{{ format(q.volume) }}</td><td>{{ format(q.value) }}</td>
           <template v-if="!compact"><td>{{ format(q.pe) }}</td><td>{{ format(q.yield, '%') }}</td><td>{{ format(q.pb) }}</td></template>

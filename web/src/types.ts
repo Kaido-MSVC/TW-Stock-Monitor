@@ -1,4 +1,5 @@
 export interface Quote {
+  exchange?: 'otc'
   code: string
   name: string
   date: string
@@ -31,6 +32,8 @@ export interface Dashboard {
   date: string
   downloaded: string
   ratioDate: string
+  otc?: { date: string; downloaded: string; ratioDate: string }
+  update?: { downloaded: string; warning?: string }
   quotes: Quote[]
   markets: Market[]
   watchlist: string[]

@@ -24,7 +24,7 @@ import (
 	"unicode"
 )
 
-const version = "0.2.0"
+const version = "1.0.0"
 
 var (
 	errBusy     = errors.New("已有更新作業執行中")
@@ -44,6 +44,9 @@ type app struct {
 	analysisWrite  chan struct{}
 	downloadIndex  func(context.Context) ([]Bar, error)
 	lastIndexStart time.Time // 由 analysisWrite 保護。
+	referenceWrite chan struct{}
+	referenceStart map[string]time.Time // 由 referenceWrite 保護。
+	fetchReference map[string]func(context.Context, string) ([]map[string]string, error)
 
 	mu           sync.Mutex
 	lastStart    time.Time
@@ -54,11 +57,18 @@ func newApp(ctx context.Context, stop context.CancelFunc, db *store, host string
 	var b [32]byte
 	rand.Read(b[:])
 	source := newTWSE()
+	otc := newTWSE()
 	return &app{
 		ctx: ctx, stop: stop, store: db, host: host, dev: dev,
-		token: hex.EncodeToString(b[:]), download: source.download,
+		token: hex.EncodeToString(b[:]), download: func(ctx context.Context) (Snapshot, error) {
+			return downloadMarkets(ctx, source, otc)
+		},
 		historySlots:  make(chan struct{}, 2),
 		analysisWrite: make(chan struct{}, 1), downloadIndex: source.downloadIndex,
+		referenceWrite: make(chan struct{}, 1), referenceStart: make(map[string]time.Time),
+		fetchReference: map[string]func(context.Context, string) ([]map[string]string, error){
+			"listed": source.fetch, "otc": otc.fetch, "otc-market": otc.fetch,
+		},
 	}
 }
 
@@ -126,7 +136,7 @@ func (a *app) handler(web fs.FS) http.Handler {
 		respond(w, data, err)
 	})
 	mux.HandleFunc("GET /api/metadata", func(w http.ResponseWriter, r *http.Request) {
-		data, err := readConfig(r.Context(), a.store.db, "metadata", Metadata{})
+		data, err := readConfig(r.Context(), a.store.db, "updateStatus", UpdateStatus{})
 		respond(w, data, err)
 	})
 	mux.HandleFunc("GET /api/history/{code}", a.limitHistory(func(w http.ResponseWriter, r *http.Request) {
@@ -139,6 +149,8 @@ func (a *app) handler(web fs.FS) http.Handler {
 		respond(w, data, err)
 	}))
 	mux.HandleFunc("GET /api/analysis/{code}", a.limitHistory(a.analysisHandler))
+	mux.HandleFunc("GET /api/reference/{exchange}/{code}", a.limitHistory(a.referenceHandler))
+	mux.HandleFunc("POST /api/reference/{exchange}/{code}", a.referenceHandler)
 	mux.HandleFunc("POST /api/analysis/{code}/refresh", a.refreshAnalysisHandler)
 	mux.HandleFunc("POST /api/analysis/{code}/import", a.limitHistory(a.importAnalysisHandler))
 	mux.HandleFunc("POST /api/analysis/{code}/clear", a.limitHistory(a.clearAnalysisHandler))
@@ -344,13 +356,21 @@ func (a *app) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, q := range quotes {
+		provider := dataProvider
 		datasets := "上市個股日成交資訊 (STOCK_DAY_ALL)"
 		if q.PE != nil || q.PB != nil || q.Yield != nil {
 			datasets += "；上市個股日本益比、殖利率及股價淨值比（依代碼查詢） (BWIBBU_ALL)"
 		}
+		if q.Exchange == "otc" {
+			provider = "證券櫃檯買賣中心／金融監督管理委員會證券期貨局"
+			datasets = "上櫃股票收盤行情 (" + otcQuotes + ")"
+			if q.PE != nil || q.PB != nil || q.Yield != nil {
+				datasets += "；上櫃股票個股本益比、殖利率、股價淨值比 (" + otcRatios + ")"
+			}
+		}
 		if err := writer.Write([]string{q.Date, csvText(q.Code), csvText(q.Name), csvNumber(q.Open), csvNumber(q.High), csvNumber(q.Low), csvNumber(q.Close), csvNumber(q.Change),
 			csvNumber(q.Percent), csvNumber(q.Volume), csvNumber(q.Value), csvNumber(q.Trades), csvNumber(q.PE), csvNumber(q.Yield), csvNumber(q.PB),
-			csvNumber(q.MA5), csvNumber(q.MA10), csvNumber(q.MA20), dataProvider, datasets, dataLicense}); err != nil {
+			csvNumber(q.MA5), csvNumber(q.MA10), csvNumber(q.MA20), provider, datasets, dataLicense}); err != nil {
 			return
 		}
 	}

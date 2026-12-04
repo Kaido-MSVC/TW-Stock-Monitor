@@ -1,6 +1,6 @@
 TW Stock Monitor 官方行情顯名聲明
 
-臺灣證券交易所／金融監督管理委員會證券期貨局。2026 年查核之資料集如下。
+臺灣證券交易所／中華民國證券櫃檯買賣中心／金融監督管理委員會證券期貨局。2026 年查核之資料集如下。
 各筆資料實際年份與日期依程式及 CSV 所列交易日期，官方端點未提供資料集版本號。
 
 上市個股日成交資訊
@@ -19,13 +19,53 @@ https://openapi.twse.com.tw/v1/exchangeReport/FMTQIK
 https://data.gov.tw/dataset/11755
 https://openapi.twse.com.tw/v1/indicesReport/MI_5MINS_HIST
 
+上櫃股票收盤行情
+https://data.gov.tw/dataset/11371
+https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes
+
+上櫃股票個股本益比、殖利率、股價淨值比
+https://data.gov.tw/dataset/11373
+https://www.tpex.org.tw/openapi/v1/tpex_mainboard_peratio_analysis
+
+上櫃股票市場現況
+https://data.gov.tw/dataset/11369
+https://www.tpex.org.tw/openapi/v1/tpex_mainborad_highlight
+
+上櫃股票三大法人買賣金額彙總表
+https://data.gov.tw/dataset/11743
+https://www.tpex.org.tw/openapi/v1/tpex_3insti_summary
+
+上市公司基本資料
+https://data.gov.tw/dataset/18419
+https://openapi.twse.com.tw/v1/opendata/t187ap03_L
+
+上櫃公司基本資料
+https://data.gov.tw/dataset/25036
+https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O
+
+上市公司每月營業收入彙總表
+https://data.gov.tw/dataset/18420
+https://openapi.twse.com.tw/v1/opendata/t187ap05_L
+
+上櫃公司每月營業收入彙總表
+https://data.gov.tw/dataset/56510
+https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O
+
+上市股票除權除息預告表
+https://data.gov.tw/dataset/89748
+https://openapi.twse.com.tw/v1/exchangeReport/TWT48U_ALL
+
+上櫃股票除權除息預告表
+https://data.gov.tw/dataset/11634
+https://www.tpex.org.tw/openapi/v1/tpex_exright_prepost
+
 上述資料依政府資料開放授權條款－第1版公開釋出。使用者於遵守該授權條款及顯名條件下使用。
 https://data.gov.tw/license
 
-本程式將欄位正規化、計算漲跌幅及移動平均線，並可匯出衍生資料。
+本程式將欄位正規化、計算漲跌幅、技術指標及未還原權息的歷史區間績效，並可匯出衍生資料。
 
 
-v0.2.0 可在本機匯入使用者從證交所網站下載的歷史報表 CSV。
+程式可在本機匯入使用者從證交所網站下載的歷史報表 CSV。
 網站歷史報表依個別資料的適用條款使用，請參閱證交所網站使用條款及指數聲明。
 https://www.twse.com.tw/zh/terms/use.html
 匯入的資料不隨軟體封裝或透過既有 CSV 匯出功能提供。

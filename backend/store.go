@@ -27,9 +27,16 @@ type Metadata struct {
 
 type Dashboard struct {
 	Metadata
-	Quotes    []Quote  `json:"quotes"`
-	Markets   []Market `json:"markets"`
-	Watchlist []string `json:"watchlist"`
+	Update    UpdateStatus `json:"update"`
+	OTC       Metadata     `json:"otc"`
+	Quotes    []Quote      `json:"quotes"`
+	Markets   []Market     `json:"markets"`
+	Watchlist []string     `json:"watchlist"`
+}
+
+type UpdateStatus struct {
+	Downloaded string `json:"downloaded"`
+	Warning    string `json:"warning,omitempty"`
 }
 
 type Settings struct {
@@ -61,6 +68,10 @@ func openStore(path string) (*store, error) {
 		CREATE TABLE IF NOT EXISTS market (date TEXT PRIMARY KEY, data TEXT NOT NULL);
 		CREATE TABLE IF NOT EXISTS watchlist (code TEXT PRIMARY KEY);
 		CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+		CREATE TABLE IF NOT EXISTS revenue (
+			source TEXT NOT NULL, code TEXT NOT NULL, period TEXT NOT NULL, data TEXT NOT NULL,
+			PRIMARY KEY(source,code,period)
+		) WITHOUT ROWID;
 		CREATE TABLE IF NOT EXISTS analysis_cache (
 			code TEXT NOT NULL, source TEXT NOT NULL, date TEXT NOT NULL, data TEXT NOT NULL,
 			PRIMARY KEY(code,source,date)
@@ -132,12 +143,49 @@ func (s *store) save(ctx context.Context, snap Snapshot, downloaded time.Time) e
 		return err
 	}
 	defer tx.Rollback()
-	meta, err := readConfig(ctx, tx, "metadata", Metadata{})
+	var failures []error
+	for _, feed := range []struct {
+		key      string
+		snapshot *Snapshot
+	}{{"metadata", &snap}, {"otcMetadata", snap.OTC}} {
+		if feed.snapshot == nil || feed.snapshot.Date == "" {
+			continue
+		}
+		if err := saveSnapshot(ctx, tx, feed.key, *feed.snapshot, downloaded); err != nil {
+			if !errors.Is(err, errOlderSnapshot) {
+				return err
+			}
+			failures = append(failures, err)
+		}
+	}
+	if len(failures) > 0 {
+		feeds := 0
+		if snap.Date != "" {
+			feeds++
+		}
+		if snap.OTC != nil {
+			feeds++
+		}
+		if len(failures) >= feeds {
+			return failures[0]
+		}
+		snap.Warning = strings.TrimSpace(snap.Warning + " " + failures[0].Error())
+	}
+	if err := putConfig(ctx, tx, "updateStatus", UpdateStatus{downloaded.UTC().Format(time.RFC3339), snap.Warning}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+var errOlderSnapshot = errors.New("來源交易日早於本機資料，保留既有快取。")
+
+func saveSnapshot(ctx context.Context, tx *sql.Tx, key string, snap Snapshot, downloaded time.Time) error {
+	meta, err := readConfig(ctx, tx, key, Metadata{})
 	if err != nil {
 		return err
 	}
 	if snap.Date < meta.Date {
-		return errors.New("official quotes older than local cache")
+		return fmt.Errorf("%s：%w", map[string]string{"metadata": "上市", "otcMetadata": "上櫃"}[key], errOlderSnapshot)
 	}
 	ratioDate := snap.RatioDate
 	if snap.Date == meta.Date && meta.RatioDate == snap.Date && snap.RatioDate != snap.Date {
@@ -152,11 +200,15 @@ func (s *store) save(ctx context.Context, snap Snapshot, downloaded time.Time) e
 		for i := range snap.Quotes {
 			q := &snap.Quotes[i]
 			v := byCode[q.Code]
-			q.PE, q.PB, q.Yield = v.PE, v.PB, v.Yield
+			if q.Exchange == v.Exchange {
+				q.PE, q.PB, q.Yield = v.PE, v.PB, v.Yield
+			}
 		}
 		ratioDate = meta.RatioDate
 	}
-	stmt, err := tx.PrepareContext(ctx, "INSERT INTO quotes VALUES(?,?,?) ON CONFLICT(code,date) DO UPDATE SET data=excluded.data")
+	stmt, err := tx.PrepareContext(ctx, `INSERT INTO quotes VALUES(?,?,?)
+		ON CONFLICT(code,date) DO UPDATE SET data=excluded.data
+		WHERE ? != 'otcMetadata' OR json_extract(quotes.data,'$.exchange') = 'otc'`)
 	if err != nil {
 		return err
 	}
@@ -166,7 +218,7 @@ func (s *store) save(ctx context.Context, snap Snapshot, downloaded time.Time) e
 		if err != nil {
 			return err
 		}
-		if _, err := stmt.ExecContext(ctx, q.Code, q.Date, string(val)); err != nil {
+		if _, err := stmt.ExecContext(ctx, q.Code, q.Date, string(val), key); err != nil {
 			return err
 		}
 	}
@@ -180,10 +232,7 @@ func (s *store) save(ctx context.Context, snap Snapshot, downloaded time.Time) e
 		}
 	}
 	meta.Date, meta.Downloaded, meta.RatioDate = snap.Date, downloaded.UTC().Format(time.RFC3339), ratioDate
-	if err := putConfig(ctx, tx, "metadata", meta); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return putConfig(ctx, tx, key, meta)
 }
 
 func (s *store) dashboard(ctx context.Context) (Dashboard, error) {
@@ -196,9 +245,26 @@ func (s *store) dashboard(ctx context.Context) (Dashboard, error) {
 	if err != nil {
 		return Dashboard{}, err
 	}
-	quotes, err := readData[Quote](ctx, tx, "SELECT data FROM quotes WHERE date=? ORDER BY code", meta.Date)
+	otc, err := readConfig(ctx, tx, "otcMetadata", Metadata{})
 	if err != nil {
 		return Dashboard{}, err
+	}
+	update, err := readConfig(ctx, tx, "updateStatus", UpdateStatus{Downloaded: meta.Downloaded})
+	if err != nil {
+		return Dashboard{}, err
+	}
+	all, err := readData[Quote](ctx, tx, "SELECT data FROM quotes WHERE date IN (?,?) ORDER BY code,date DESC", meta.Date, otc.Date)
+	if err != nil {
+		return Dashboard{}, err
+	}
+	quotes := make([]Quote, 0, len(all))
+	for _, q := range all {
+		if (q.Exchange == "otc" && q.Date != otc.Date) || (q.Exchange != "otc" && q.Date != meta.Date) {
+			continue
+		}
+		if len(quotes) == 0 || quotes[len(quotes)-1].Code != q.Code {
+			quotes = append(quotes, q)
+		}
 	}
 	markets, err := readData[Market](ctx, tx, "SELECT data FROM (SELECT date,data FROM market ORDER BY date DESC LIMIT 120) ORDER BY date")
 	if err != nil {
@@ -208,7 +274,7 @@ func (s *store) dashboard(ctx context.Context) (Dashboard, error) {
 	if err != nil {
 		return Dashboard{}, err
 	}
-	return Dashboard{meta, quotes, markets, watch}, tx.Commit()
+	return Dashboard{Metadata: meta, Update: update, OTC: otc, Quotes: quotes, Markets: markets, Watchlist: watch}, tx.Commit()
 }
 
 func (s *store) history(ctx context.Context, code string) ([]Quote, error) {
@@ -272,7 +338,7 @@ func (s *store) autoDue(ctx context.Context, now time.Time) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	meta, err := readConfig(ctx, s.db, "metadata", Metadata{})
+	meta, err := readConfig(ctx, s.db, "updateStatus", UpdateStatus{})
 	if err != nil {
 		return false, err
 	}

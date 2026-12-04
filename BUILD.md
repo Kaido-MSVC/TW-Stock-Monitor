@@ -7,7 +7,7 @@
 .\scripts\package.ps1
 ```
 
-建置指令使用 `npm ci`，依 `package-lock.json` 安裝前端套件，再將 Vite 輸出寫入 `backend/webdist` 供 Go 嵌入。Go 模組及校驗值位於 `backend/go.mod` 和 `backend/go.sum`。封裝會檢查 EXE 版本，並在 `dist/v0.2.0` 產生 ZIP、獨立 EXE 及 SHA-256 清單。
+建置指令使用 `npm ci`，依 `package-lock.json` 安裝前端套件，再將 Vite 輸出寫入 `backend/webdist` 供 Go 嵌入。Go 模組及校驗值位於 `backend/go.mod` 和 `backend/go.sum`。封裝會檢查 EXE 版本，並在 `dist/v1.0.0` 產生 ZIP、獨立 EXE 及 SHA-256 清單。
 
 ## 本機開發與測試
 

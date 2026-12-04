@@ -155,3 +155,12 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 7p
   .history-panel .chart-head { flex-direction: row; flex-wrap: wrap; }
   .history-panel .chart-legend { min-height: 58px; gap: 4px 10px; }
 }
+.chart-canvas.with-indicator { height: clamp(430px, 59vh, 630px); }
+.indicator-value { display: inline-flex; align-items: center; gap: .35rem; }
+.indicator-value i { width: .55rem; height: .55rem; border-radius: 50%; }
+.history-stats { padding: .65rem 1rem; }
+.history-filter input[type="number"] { width: 5rem; }
+.market-selector { margin-bottom: 12px; }
+.exchange { color: var(--muted); margin-left: .55rem; }
+.reference-panel .history-import { margin-top: 0; }
+.filters select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; }

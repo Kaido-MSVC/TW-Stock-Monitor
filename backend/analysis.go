@@ -82,6 +82,21 @@ func (s *store) analysis(ctx context.Context, code, start, end string) (analysis
 		return out, err
 	}
 	out.SnapshotUpdated = meta.Downloaded
+	if code != indexCode {
+		var exchange sql.NullString
+		err := tx.QueryRowContext(ctx, `SELECT json_extract(data,'$.exchange')
+			FROM quotes WHERE code=? ORDER BY date DESC LIMIT 1`, code).Scan(&exchange)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return out, err
+		}
+		if exchange.String == "otc" {
+			meta, err = readConfig(ctx, tx, "otcMetadata", Metadata{})
+			if err != nil {
+				return out, err
+			}
+			out.SnapshotUpdated = meta.Downloaded
+		}
+	}
 	err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM analysis_cache WHERE code=?)", code).Scan(&out.HasExtra)
 	if err != nil {
 		return out, err
@@ -258,13 +273,19 @@ func (a *app) getAnalysis(w http.ResponseWriter, r *http.Request, refresh bool) 
 		cancel()
 		switch {
 		case err == nil:
+			if code != indexCode {
+				status, statusErr := readConfig(r.Context(), a.store.db, "updateStatus", UpdateStatus{})
+				if statusErr == nil {
+					warning = status.Warning
+				}
+			}
 		case r.Context().Err() != nil:
 			return
 		case errors.Is(err, errCooldown), errors.Is(err, errBusy):
 			warning = err.Error()
 		default:
 			offline = true
-			warning = "暫時無法取得有效的證交所資料，顯示現有本機資料。"
+			warning = "暫時無法取得有效的官方資料，顯示現有本機資料。"
 		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
