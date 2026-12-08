@@ -5,6 +5,8 @@ import { VApp } from 'vuetify/components/VApp'
 import { VBtn } from 'vuetify/components/VBtn'
 import { VMain } from 'vuetify/components/VMain'
 import { VProgressLinear } from 'vuetify/components/VProgressLinear'
+import { VTextField } from 'vuetify/components/VTextField'
+import PanelEmpty from './PanelEmpty.vue'
 import PanelStatus from './PanelStatus.vue'
 import Chart from './MarketChart.vue'
 import HistoryPanel from './HistoryPanel.vue'
@@ -243,7 +245,14 @@ onBeforeUnmount(() => {
     </aside>
     <div class="workspace">
       <header class="toolbar">
-        <form class="search" role="search" @submit.prevent="searchStocks"><span aria-hidden="true" class="search-icon">⌕</span><input v-model="search" type="search" maxlength="80" :placeholder="t.search" :aria-label="t.search" @input="searchStocks"></form>
+        <form class="search" role="search" @submit.prevent="searchStocks">
+          <VTextField v-model="search" type="search" maxlength="80" :placeholder="t.search" :aria-label="t.search"
+            density="compact" variant="outlined" rounded="lg" hide-details @update:model-value="searchStocks">
+            <template #prepend-inner>
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="6" /><path d="m14.5 14.5 5 5" /></svg>
+            </template>
+          </VTextField>
+        </form>
         <div class="toolbar-actions">
           <span class="download-time"><small>{{ t.updated }}</small><time :datetime="lastUpdate">{{ showTime(lastUpdate) }}</time></span>
           <VBtn class="toolbar-theme" :aria-label="t.theme + ' ' + t[settings.theme]" :disabled="loading || saving" @click="cycleTheme">{{ t[settings.theme] }}</VBtn>
@@ -254,7 +263,7 @@ onBeforeUnmount(() => {
       <VMain id="main-content" tabindex="-1">
         <VProgressLinear v-if="loading || updating" class="shell-progress" indeterminate color="primary" :aria-label="updating ? t.updating : t.checkCache" />
         <PanelStatus v-if="problem" tone="error">{{ problem }} <VBtn v-if="!version" variant="text" @click="initialize">{{ t.retry }}</VBtn></PanelStatus>
-        <PanelStatus v-else-if="message">{{ message }}</PanelStatus>
+        <PanelStatus v-else-if="message" :tone="message === dashboard.update?.warning ? 'warning' : message === t.didUpdate || message === t.settingsSaved ? 'success' : 'info'">{{ message }}</PanelStatus>
         <PanelStatus v-else-if="dashboard.update?.warning" tone="warning">{{ dashboard.update.warning }}</PanelStatus>
         <div class="page-heading">
           <div><h1 ref="pageTitle" tabindex="-1">{{ view === 'index' ? '加權指數歷史分析' : view === 'detail' && latest ? latest.name : t[view] }} <span v-if="view === 'detail' && symbol" class="symbol">{{ symbol }}</span></h1>
@@ -264,40 +273,43 @@ onBeforeUnmount(() => {
             <span class="date-chip" :title="'下載 ' + showTime(dashboard.otc?.downloaded)">上櫃 <strong>{{ dashboard.otc?.date || t.none }}</strong></span>
           </div>
           <div v-if="view === 'detail' && latest" class="heading-actions">
-            <button type="button" class="button" :aria-pressed="watched.has(latest.code)" @click="toggleWatch(latest.code)">{{ watched.has(latest.code) ? '★ ' + t.watchRemove : '☆ ' + t.watchAdd }}</button>
-            <button class="button" type="button" @click="exportCSV(latest.code)">{{ t.export }}</button>
+            <VBtn type="button" :aria-pressed="watched.has(latest.code)" @click="toggleWatch(latest.code)">{{ watched.has(latest.code) ? '★ ' + t.watchRemove : '☆ ' + t.watchAdd }}</VBtn>
+            <VBtn type="button" @click="exportCSV(latest.code)">{{ t.export }}</VBtn>
           </div>
-          <button v-if="view === 'watch' && dashboard.watchlist.length" class="button" type="button" @click="exportCSV()">{{ t.export }}</button>
+          <VBtn v-if="view === 'watch' && dashboard.watchlist.length" type="button" @click="exportCSV()">{{ t.export }}</VBtn>
         </div>
         <template v-if="view === 'overview'">
           <div class="chart-options market-selector" role="group" aria-label="市場">
-            <button class="button" type="button" :aria-pressed="overviewExchange === 'listed'" @click="overviewExchange = 'listed'">上市</button>
-            <button class="button" type="button" :aria-pressed="overviewExchange === 'otc'" @click="overviewExchange = 'otc'">上櫃</button>
+            <VBtn type="button" :aria-pressed="overviewExchange === 'listed'" @click="overviewExchange = 'listed'">上市</VBtn>
+            <VBtn type="button" :aria-pressed="overviewExchange === 'otc'" @click="overviewExchange = 'otc'">上櫃</VBtn>
           </div>
-          <div v-if="overviewExchange === 'listed'" class="summary">
-            <section class="panel metric"><h2>{{ t.marketIndex }}</h2><strong>{{ format(market?.index) }}</strong><small :class="direction(market?.change)">{{ signed(market?.change) }} <span v-if="market?.percent != null">({{ signed(market?.percent, '%') }})</span></small></section>
-            <section class="panel metric"><h2>{{ t.value }}</h2><strong>{{ amount(market?.value) }}</strong><small>{{ t.currency }}</small></section>
-            <section class="panel metric"><h2>{{ t.volume }}</h2><strong>{{ amount(market?.volume) }}</strong><small>{{ t.shares }} · {{ format(market?.trades) }} {{ t.transactions }}</small></section>
-            <section class="panel metric"><h2>{{ t.breadth }}</h2><strong class="breadth"><span class="up">{{ dashboard.date ? '+' + breadth.up : '—' }}</span><span class="down">{{ dashboard.date ? '−' + breadth.down : '—' }}</span></strong><small>{{ t.flat }} {{ dashboard.date ? breadth.flat : '—' }} · {{ t.missing }} {{ dashboard.date ? breadth.missing : '—' }}</small></section>
+          <div v-if="overviewExchange === 'listed' && (dashboard.date || market)" class="panel summary">
+            <section class="metric metric-index"><h2>{{ t.marketIndex }}</h2><strong>{{ format(market?.index) }}</strong><small :class="direction(market?.change)">{{ signed(market?.change) }} <span v-if="market?.percent != null">({{ signed(market?.percent, '%') }})</span></small></section>
+            <section class="metric"><h2>{{ t.value }}</h2><strong>{{ amount(market?.value) }}</strong><small>{{ t.currency }}</small></section>
+            <section class="metric"><h2>{{ t.volume }}</h2><strong>{{ amount(market?.volume) }}</strong><small>{{ t.shares }} · {{ format(market?.trades) }} {{ t.transactions }}</small></section>
+            <section class="metric"><h2>{{ t.breadth }}</h2><strong class="breadth"><span class="up">{{ dashboard.date ? '+' + breadth.up : '—' }}</span><span class="down">{{ dashboard.date ? '−' + breadth.down : '—' }}</span></strong><small>{{ t.flat }} {{ dashboard.date ? breadth.flat : '—' }} · {{ t.missing }} {{ dashboard.date ? breadth.missing : '—' }}</small></section>
           </div>
-          <ReferencePanel v-else exchange="otc-market" code="market" />
-          <section v-if="!dashboard.date && !dashboard.otc?.date" class="panel empty onboarding">
-            <div class="empty-mark" aria-hidden="true">↻</div><div><h2>{{ loading ? t.checkCache : t.emptyTitle }}</h2><p>{{ t.emptyBody }}</p></div>
-            <button type="button" class="button primary" :disabled="loading || updating" @click="update">{{ updating ? t.updating : t.update }}</button>
-          </section>
+          <PanelEmpty v-if="!(overviewExchange === 'listed' ? dashboard.date : dashboard.otc?.date)"
+            class="panel onboarding" :title="loading ? t.checkCache : t.emptyTitle">
+            {{ loading ? '正在讀取本機行情快取。' : t.emptyBody }}
+            <template #actions>
+              <VBtn color="primary" variant="flat" :disabled="loading || updating" @click="update">{{ updating ? t.updating : t.update }}</VBtn>
+            </template>
+          </PanelEmpty>
+          <ReferencePanel v-if="overviewExchange === 'otc'" exchange="otc-market" code="market" />
           <section v-if="overviewExchange === 'listed' && dashboard.markets.length" class="panel chart-panel">
-            <div class="section-head"><h2>{{ t.chartIndex }}</h2><div class="chart-options"><small>{{ t.marketDay }} {{ market?.date }}</small><button class="text-button" type="button" @click="go('index')">歷史 K 線 →</button></div></div><Chart :markets="dashboard.markets" :dark="dark" />
+            <div class="section-head"><h2>{{ t.chartIndex }}</h2><div class="chart-options"><small>{{ t.marketDay }} {{ market?.date }}</small><VBtn color="primary" variant="text" type="button" @click="go('index')">歷史 K 線 →</VBtn></div></div><Chart :markets="dashboard.markets" :dark="dark" />
           </section>
           <p v-if="overviewExchange === 'listed' && dashboard.date" class="chart-note">上市法人買賣超請查閱<a href="https://www.twse.com.tw/zh/trading/foreign/bfi82u.html" target="_blank" rel="noopener noreferrer">證交所官方報表</a>。</p>
           <section v-if="marketQuotes.length" class="panel">
             <div class="section-head"><h2>盤後排行</h2><div class="chart-options">
-              <button class="button" type="button" :aria-pressed="popularSort.key === 'volume'" @click="popularSort = { key: 'volume', desc: true }">成交量</button>
-              <button class="button" type="button" :aria-pressed="popularSort.key === 'percent' && popularSort.desc" @click="popularSort = { key: 'percent', desc: true }">漲幅</button>
-              <button class="button" type="button" :aria-pressed="popularSort.key === 'percent' && !popularSort.desc" @click="popularSort = { key: 'percent', desc: false }">跌幅</button>
-              <button class="text-button" type="button" @click="stockExchange = overviewExchange; go('stocks')">{{ t.seeAll }} →</button>
+              <VBtn type="button" :aria-pressed="popularSort.key === 'volume'" @click="popularSort = { key: 'volume', desc: true }">成交量</VBtn>
+              <VBtn type="button" :aria-pressed="popularSort.key === 'percent' && popularSort.desc" @click="popularSort = { key: 'percent', desc: true }">漲幅</VBtn>
+              <VBtn type="button" :aria-pressed="popularSort.key === 'percent' && !popularSort.desc" @click="popularSort = { key: 'percent', desc: false }">跌幅</VBtn>
+              <VBtn color="primary" variant="text" type="button" @click="stockExchange = overviewExchange; go('stocks')">{{ t.seeAll }} →</VBtn>
             </div></div>
             <QuoteTable v-if="popular.length" compact :rows="popular" :watchlist="dashboard.watchlist" :sort-key="popularSort.key" :desc="popularSort.desc" @select="selectStock" @toggle="toggleWatch" @sort="sort($event,true)" />
-            <p v-else class="empty">暫無可排行的數值。</p>
+            <PanelEmpty v-else>暫無可排行的數值。</PanelEmpty>
           </section>
         </template>
         <template v-else-if="view === 'stocks' || view === 'watch'">
@@ -306,12 +318,12 @@ onBeforeUnmount(() => {
               <label>市場 <select v-model="stockExchange"><option value="all">全部</option><option value="listed">上市</option><option value="otc">上櫃</option></select></label>
               <label>{{ t.maxPE }} <input v-model.number="maxPE" type="number" min="0" step="any"></label>
               <label>{{ t.minYield }} <input v-model.number="minYield" type="number" min="0" step="any"></label>
-              <button type="button" class="text-button" @click="maxPE = ''; minYield = ''; search = ''; stockExchange = 'all'">{{ t.reset }}</button>
+              <VBtn type="button" color="primary" variant="text" @click="maxPE = ''; minYield = ''; search = ''; stockExchange = 'all'">{{ t.reset }}</VBtn>
             </div>
             <QuoteTable v-if="rows.length" :rows="rows" :watchlist="dashboard.watchlist" :sort-key="sorted.key" :desc="sorted.desc" @select="selectStock" @toggle="toggleWatch" @sort="sort" />
-            <p v-else-if="view === 'stocks' || !stale.length" class="empty">{{ view === 'watch' && !dashboard.watchlist.length ? t.watchEmpty : t.noMatches }}</p>
-            <div v-for="code of view === 'watch' ? stale : []" :key="code" class="filters"><button class="code-link" type="button" @click="selectStock(code)">{{ code }}</button><small>{{ t.staleWatch }}</small><button type="button" class="text-button" @click="toggleWatch(code)">{{ t.watchRemove }}</button></div>
-            <div v-if="list.length" class="pager"><span>{{ t.count(list.length) }}</span><button class="button" type="button" :disabled="page <= 1" @click="page--">{{ t.prev }}</button><span>{{ page }} / {{ pages }}</span><button class="button" type="button" :disabled="page >= pages" @click="page++">{{ t.next }}</button></div>
+            <PanelEmpty v-else-if="view === 'stocks' || !stale.length">{{ view === 'watch' && !dashboard.watchlist.length ? t.watchEmpty : t.noMatches }}</PanelEmpty>
+            <div v-for="code of view === 'watch' ? stale : []" :key="code" class="filters"><button class="code-link" type="button" @click="selectStock(code)">{{ code }}</button><small>{{ t.staleWatch }}</small><VBtn type="button" color="primary" variant="text" @click="toggleWatch(code)">{{ t.watchRemove }}</VBtn></div>
+            <div v-if="list.length" class="pager"><span>{{ t.count(list.length) }}</span><VBtn type="button" :disabled="page <= 1" @click="page--">{{ t.prev }}</VBtn><span>{{ page }} / {{ pages }}</span><VBtn type="button" :disabled="page >= pages" @click="page++">{{ t.next }}</VBtn></div>
           </section>
         </template>
         <template v-else-if="view === 'detail'">
@@ -320,18 +332,18 @@ onBeforeUnmount(() => {
           </section>
           <form class="history-lookup chart-options" @submit.prevent="selectStock(lookupCode.trim().toUpperCase())">
             <label class="history-filter">證券代號 <input v-model="lookupCode" maxlength="12" pattern="[0-9A-Za-z]{2,12}" placeholder="例如 2330" required></label>
-            <button class="button" type="submit">查詢個股</button>
+            <VBtn type="submit">查詢個股</VBtn>
           </form>
           <HistoryPanel v-if="symbol" :key="symbol" :code="symbol" :dark="dark" :otc="latest?.exchange === 'otc'" :snapshot="lastUpdate" @refreshed="reload().catch(fail)" />
-          <p v-else class="panel empty">{{ t.noDetail }}</p>
+          <PanelEmpty v-else class="panel">{{ t.noDetail }}</PanelEmpty>
           <ReferencePanel v-if="latest" :code="latest.code" :exchange="latest.exchange ?? 'listed'" />
         </template>
         <HistoryPanel v-else-if="view === 'index'" code="TAIEX" :dark="dark" :snapshot="lastUpdate" />
         <section v-else-if="view === 'settings'" class="panel">
-          <div class="setting-row"><h2>{{ t.theme }}</h2><div class="theme-options"><button v-for="option in themeOptions" :key="option" class="button" type="button" :aria-pressed="settings.theme === option" :disabled="saving || loading" @click="applySettings({ ...settings, theme:option })">{{ t[option] }}</button></div></div>
+          <div class="setting-row"><h2>{{ t.theme }}</h2><div class="theme-options"><VBtn v-for="option in themeOptions" :key="option" type="button" :aria-pressed="settings.theme === option" :disabled="saving || loading" @click="applySettings({ ...settings, theme:option })">{{ t[option] }}</VBtn></div></div>
           <label class="setting-row"><div><strong>{{ t.auto }}</strong><p>{{ t.autoHint }}</p></div><input type="checkbox" :checked="settings.auto" :disabled="saving || loading" @change="applySettings({ ...settings, auto:($event.target as HTMLInputElement).checked })"></label>
           <div class="setting-row"><div><h2>{{ t.localData }}</h2><code>%LOCALAPPDATA%\TWStockMonitor</code></div></div>
-          <div class="setting-row"><h2>{{ t.quit }}</h2><button class="button danger" type="button" @click="quit">{{ t.quit }}</button></div>
+          <div class="setting-row"><h2>{{ t.quit }}</h2><VBtn color="error" type="button" @click="quit">{{ t.quit }}</VBtn></div>
         </section>
         <section v-else class="panel about-panel">
           <h2>{{ t.product }} <small>v{{ version }}</small></h2><p>{{ t.notice }}</p><h3>{{ t.sources }}</h3>

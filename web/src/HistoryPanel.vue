@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { VBtn } from 'vuetify/components/VBtn'
+import PanelEmpty from './PanelEmpty.vue'
+import PanelStatus from './PanelStatus.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import MarketChart from './MarketChart.vue'
 import { mutate, request } from './api'
@@ -6,7 +9,7 @@ import { aggregate, hasPrices, isPartialPeriod, monthsBefore, taipeiDay } from '
 import type { AnalysisResult, DateRange, Interval } from './analysis'
 import { averagePeriods, commonClosingDates, defaultPeriods, indicatorLines, indicatorNames, parameterLabels, performance, validPeriods } from './indicators'
 import type { Indicator } from './indicators'
-import { format, signed } from './quotes'
+import { direction, format, signed } from './quotes'
 import { t } from './strings'
 
 const props = defineProps<{ code: string; dark: boolean; snapshot: string; otc?: boolean }>()
@@ -208,8 +211,8 @@ onBeforeUnmount(() => current?.abort())
     <div class="section-head chart-head">
       <h2>{{ index ? '加權指數 K 線' : '歷史行情' }}</h2>
       <div class="chart-options" role="group" aria-label="K 線週期">
-        <button v-for="(label, key) in intervals" :key="key" type="button" class="button"
-          :aria-pressed="interval === key" @click="interval = key">{{ label }}</button>
+        <VBtn v-for="(label, key) in intervals" :key="key" type="button"
+          :aria-pressed="interval === key" @click="interval = key">{{ label }}</VBtn>
       </div>
     </div>
     <div class="history-controls">
@@ -222,12 +225,12 @@ onBeforeUnmount(() => current?.abort())
             <option value="custom">自訂</option>
           </select>
         </label>
-        <button class="button" :disabled="busy" type="button" @click="refresh">重新整理</button>
-        <button v-if="busy" class="button" type="button" @click="cancel">取消</button>
+        <VBtn :disabled="busy" type="button" @click="refresh">重新整理</VBtn>
+        <VBtn v-if="busy" type="button" @click="cancel">取消</VBtn>
       </div>
       <div v-if="!index && interval === 'day'" class="chart-options" role="group" aria-label="移動平均線">
-        <button v-for="period in averagePeriods" :key="period" class="button ma" :aria-pressed="averages.includes(period)"
-          type="button" @click="toggleAverage(period)">MA{{ period }}</button>
+        <VBtn v-for="period in averagePeriods" :key="period" class="ma" :aria-pressed="averages.includes(period)"
+          type="button" @click="toggleAverage(period)">MA{{ period }}</VBtn>
       </div>
     </div>
     <div v-if="!index && interval === 'day'" class="history-controls chart-options">
@@ -246,17 +249,17 @@ onBeforeUnmount(() => current?.abort())
     <form v-if="preset === 'custom'" class="history-controls history-dates" @submit.prevent="searchRange">
       <label class="history-filter">起日 <input v-model="from" type="date" :min="first" :max="to || today" required></label>
       <label class="history-filter">迄日 <input v-model="to" type="date" :min="from || first" :max="today" required></label>
-      <button class="button" type="submit" :disabled="busy">查詢</button>
+      <VBtn type="submit" :disabled="busy">查詢</VBtn>
     </form>
 
     <div v-if="busy || problem || feedback || sourceStatus?.warning" class="history-status">
-      <p v-if="busy" role="status">{{ points.length ? '處理中，保留目前圖表。' : '正在讀取歷史行情…' }}</p>
-      <p v-if="problem" class="history-error" role="alert">{{ problem }}</p>
-      <p v-if="sourceStatus?.warning" role="status"><strong v-if="sourceStatus.offline">離線／來源異常 · </strong>{{ sourceStatus.warning }}</p>
-      <p v-if="feedback" role="status">{{ feedback }}</p>
+      <PanelStatus v-if="busy">{{ points.length ? '處理中，保留目前圖表。' : '正在讀取歷史行情…' }}</PanelStatus>
+      <PanelStatus v-if="problem" tone="error">{{ problem }}</PanelStatus>
+      <PanelStatus v-if="sourceStatus?.warning" tone="warning"><strong v-if="sourceStatus.offline">離線／來源異常 · </strong>{{ sourceStatus.warning }}</PanelStatus>
+      <PanelStatus v-if="feedback">{{ feedback }}</PanelStatus>
     </div>
     <MarketChart v-if="points.length" :bars="points" :dark="dark" :index="index" :analytics="analytics" />
-    <p v-else-if="!busy" class="empty">這段期間沒有本機行情。可重新整理近期盤後資料。<template v-if="!otc">也可匯入指定月份的 CSV。</template></p>
+    <PanelEmpty v-else-if="!busy">這段期間沒有本機行情。可重新整理近期盤後資料。<template v-if="!otc">也可匯入指定月份的 CSV。</template></PanelEmpty>
     <div class="history-meta">
       <span v-if="visible.length">交易日期 <b>{{ visible[0].date }} ～ {{ visible.at(-1)?.date }}</b></span>
       <span v-else>查詢區間 <b>{{ range.start }} ～ {{ range.end }}</b></span>
@@ -268,7 +271,7 @@ onBeforeUnmount(() => current?.abort())
       <template v-if="points.length"> · {{ complete }} 根 K 線</template><template v-if="missing"> · {{ missing }} 日缺完整 OHLC</template>
     </p>
     <dl v-if="visible.length" class="stock-grid history-stats" aria-label="區間績效">
-      <div><dt>收盤報酬率</dt><dd>{{ signed(stats.return, '%') }}</dd></div>
+      <div><dt>收盤報酬率</dt><dd :class="direction(stats.return)">{{ signed(stats.return, '%') }}</dd></div>
       <div><dt>區間最高價</dt><dd>{{ format(stats.high) }}</dd></div>
       <div><dt>區間最低價</dt><dd>{{ format(stats.low) }}</dd></div>
       <div><dt>最大收盤回撤</dt><dd>{{ format(stats.drawdown, '%') }}</dd></div>
@@ -277,7 +280,7 @@ onBeforeUnmount(() => current?.abort())
       <summary>比較歷史績效</summary>
       <form class="chart-options" @submit.prevent="compare">
         <label class="history-filter">比較代號 <input v-model="compareCode" maxlength="12" required></label>
-        <button type="submit" class="button" :disabled="busy">比較</button>
+        <VBtn type="submit" :disabled="busy">比較</VBtn>
       </form>
       <p v-if="comparison" role="status">{{ comparison.dates }} · {{ code }} {{ signed(comparison.left, '%') }} · {{ comparison.code }} {{ signed(comparison.right, '%') }}</p>
       <p v-else-if="comparison === null" role="status">兩個標的至少需要兩個相同日期的有效收盤價。</p>
@@ -296,9 +299,9 @@ onBeforeUnmount(() => current?.abort())
           <a href="https://www.twse.com.tw/zh/trading/historical/fmtqik.html" target="_blank" rel="noopener noreferrer">市場成交量</a>
         </template>
         <a v-else href="https://www.twse.com.tw/zh/trading/historical/stock-day.html" target="_blank" rel="noopener noreferrer">個股日成交資訊</a>
-        <button class="button" type="button" :disabled="busy" @click="csvInput?.click()">選擇 CSV</button>
+        <VBtn type="button" :disabled="busy" @click="csvInput?.click()">選擇 CSV</VBtn>
         <input ref="csvInput" type="file" accept=".csv,text/csv" multiple hidden @change="importCSV">
-        <button class="button danger" type="button" :disabled="busy || !result?.hasExtra" @click="clear">清除歷史快取</button>
+        <VBtn color="error" type="button" :disabled="busy || !result?.hasExtra" @click="clear">清除歷史快取</VBtn>
       </div>
     </details>
   </section>
