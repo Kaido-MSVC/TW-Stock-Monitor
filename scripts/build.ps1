@@ -3,9 +3,9 @@ Set-Location (Split-Path -Parent $PSScriptRoot)
 function Assert-Native {
     if ($LASTEXITCODE -ne 0) { throw "Command failed with exit code $LASTEXITCODE" }
 }
-npm ci
+pnpm install --frozen-lockfile
 Assert-Native
-npm run build
+pnpm build
 Assert-Native
 $env:GOOS = 'windows'
 $env:GOARCH = 'amd64'

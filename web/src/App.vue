@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useTheme } from 'vuetify'
+import { VApp } from 'vuetify/components/VApp'
+import { VBtn } from 'vuetify/components/VBtn'
+import { VMain } from 'vuetify/components/VMain'
+import { VProgressLinear } from 'vuetify/components/VProgressLinear'
+import PanelStatus from './PanelStatus.vue'
 import Chart from './MarketChart.vue'
 import HistoryPanel from './HistoryPanel.vue'
 import QuoteTable from './QuoteTable.vue'
@@ -12,7 +18,15 @@ import { t } from './strings'
 
 const views = ['overview','stocks','detail','watch','index','settings','about'] as const
 type View = typeof views[number]
-const icons = ['▦','☷','⌁','☆','⌁','⚙','ⓘ']
+const icons = [
+  'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  'M3 5h18 M3 12h18 M3 19h18 M9 5v14 M16 5v14',
+  'M3 19V5 M3 19h18 M6 15l5-5 4 3 6-7',
+  'm12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z',
+  'M3 18h18 M6 15v-4 M12 15V8 M18 15V5',
+  'M4 6h16 M4 12h16 M4 18h16 M9 4v4 M15 10v4 M8 16v4',
+  'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 11v6 M12 7h.01',
+]
 const sources = [
   { name: t.quoteData, code: 'STOCK_DAY_ALL', id: 11549 },
   { name: t.ratioData, code: 'BWIBBU_ALL', id: 11547 },
@@ -52,9 +66,9 @@ const saving = ref(false)
 const exited = ref(false)
 const message = ref('')
 const problem = ref('')
-const media = matchMedia('(prefers-color-scheme: dark)')
-const systemDark = ref(media.matches)
-const dark = computed(() => settings.value.theme === 'dark' || settings.value.theme === 'system' && systemDark.value)
+const theme = useTheme()
+const dark = computed(() => theme.current.value.dark)
+const pageTitle = ref<HTMLElement>()
 let historyRequest: AbortController | undefined
 let refreshTimer: number | undefined
 
@@ -84,11 +98,11 @@ const breadth = computed(() => {
   for (const q of marketQuotes.value) result[q.change == null ? 'missing' : q.change === 0 ? 'flat' : q.change > 0 ? 'up' : 'down']++
   return result
 })
+watch(() => settings.value.theme, value => void theme.change(value), { immediate:true })
 watch(dark, value => { document.documentElement.dataset.theme = value ? 'dark' : 'light' }, { immediate:true })
 watch([search,maxPE,minYield,sorted,view,stockExchange], () => { page.value = 1 })
 watch(pages, value => { page.value = Math.min(page.value,value) })
 
-function themeChanged(e: MediaQueryListEvent) { systemDark.value = e.matches }
 async function reload() { dashboard.value = await request<Dashboard>('/dashboard') }
 function fail(error: unknown) {
   problem.value = error instanceof Error && error.message !== 'Failed to fetch' ? error.message : t.failed
@@ -103,6 +117,7 @@ function go(id: View) {
   if (id === 'detail' && symbol.value && !dashboard.value.quotes.some(q => q.code === symbol.value)) void loadHistory()
   else historyRequest?.abort()
   window.scrollTo(0,0)
+  void nextTick(() => pageTitle.value?.focus({ preventScroll: true }))
 }
 function searchStocks() {
   if (view.value !== 'stocks' && view.value !== 'watch') {
@@ -199,26 +214,29 @@ async function checkForAutoUpdate() {
   } catch (error) { fail(error) }
 }
 onMounted(() => {
-  media.addEventListener('change',themeChanged)
   refreshTimer = window.setInterval(() => void checkForAutoUpdate(),60_000)
   void initialize()
 })
 onBeforeUnmount(() => {
-  media.removeEventListener('change',themeChanged)
   clearInterval(refreshTimer)
   historyRequest?.abort()
 })
 </script>
 
 <template>
+  <VApp>
   <div v-if="exited" class="exited"><img src="/mark.svg" alt="" width="48" height="48"><h1>{{ t.product }}</h1><p role="status">{{ t.quitDone }}</p></div>
   <div v-else class="shell">
+    <a class="skip-link" href="#main-content">跳至主要內容</a>
     <aside class="sidebar">
       <button class="brand" type="button" @click="go('overview')"><img src="/mark.svg" alt="" width="38" height="38"><span><strong>{{ t.product }}</strong><small>{{ t.subbrand }}</small></span></button>
       <nav :aria-label="t.workspace">
         <template v-for="(id,i) of views" :key="id">
           <p v-if="i === 0 || i === 5">{{ i === 0 ? t.workspace : t.help }}</p>
-          <button type="button" :aria-current="view === id ? 'page' : undefined" @click="go(id)"><span aria-hidden="true" class="nav-icon">{{ icons[i] }}</span>{{ id === 'index' ? '加權指數' : t[id] }}</button>
+          <VBtn class="nav-item" variant="text" block :aria-current="view === id ? 'page' : undefined" @click="go(id)">
+            <svg aria-hidden="true" class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path :d="icons[i]" /></svg>
+            {{ id === 'index' ? '加權指數' : t[id] }}
+          </VBtn>
         </template>
       </nav>
       <div class="sidebar-foot"><small>{{ t.dataOrigin }}</small><span>證交所／櫃買中心 OpenAPI</span><small v-if="version">v{{ version }}</small></div>
@@ -228,18 +246,18 @@ onBeforeUnmount(() => {
         <form class="search" role="search" @submit.prevent="searchStocks"><span aria-hidden="true" class="search-icon">⌕</span><input v-model="search" type="search" maxlength="80" :placeholder="t.search" :aria-label="t.search" @input="searchStocks"></form>
         <div class="toolbar-actions">
           <span class="download-time"><small>{{ t.updated }}</small><time :datetime="lastUpdate">{{ showTime(lastUpdate) }}</time></span>
-          <button class="icon-button" type="button" :aria-label="t.theme + ' ' + t[settings.theme]" :title="t[settings.theme]" :disabled="loading || saving" @click="cycleTheme">{{ dark ? '☾' : '☼' }}</button>
-          <button class="icon-button gear" type="button" :aria-label="t.settings" @click="go('settings')">⚙</button>
-          <button v-if="updating" type="button" class="button" @click="cancel">{{ t.cancel }}</button>
-          <button v-else class="button primary" type="button" :disabled="loading" @click="update"><span aria-hidden="true">↻</span> {{ t.update }}</button>
+          <VBtn class="toolbar-theme" :aria-label="t.theme + ' ' + t[settings.theme]" :disabled="loading || saving" @click="cycleTheme">{{ t[settings.theme] }}</VBtn>
+          <VBtn v-if="updating" @click="cancel">{{ t.cancel }}</VBtn>
+          <VBtn v-else color="primary" variant="flat" :disabled="loading" @click="update">{{ t.update }}</VBtn>
         </div>
       </header>
-      <main>
-        <div v-if="problem" class="status error" role="alert">{{ problem }} <button v-if="!version" type="button" class="text-button" @click="initialize">{{ t.retry }}</button></div>
-        <div v-else-if="message" class="status" role="status">{{ message }}</div>
-        <div v-else-if="dashboard.update?.warning" class="status" role="status">{{ dashboard.update.warning }}</div>
+      <VMain id="main-content" tabindex="-1">
+        <VProgressLinear v-if="loading || updating" class="shell-progress" indeterminate color="primary" :aria-label="updating ? t.updating : t.checkCache" />
+        <PanelStatus v-if="problem" tone="error">{{ problem }} <VBtn v-if="!version" variant="text" @click="initialize">{{ t.retry }}</VBtn></PanelStatus>
+        <PanelStatus v-else-if="message">{{ message }}</PanelStatus>
+        <PanelStatus v-else-if="dashboard.update?.warning" tone="warning">{{ dashboard.update.warning }}</PanelStatus>
         <div class="page-heading">
-          <div><h1>{{ view === 'index' ? '加權指數歷史分析' : view === 'detail' && latest ? latest.name : t[view] }} <span v-if="view === 'detail' && symbol" class="symbol">{{ symbol }}</span></h1>
+          <div><h1 ref="pageTitle" tabindex="-1">{{ view === 'index' ? '加權指數歷史分析' : view === 'detail' && latest ? latest.name : t[view] }} <span v-if="view === 'detail' && symbol" class="symbol">{{ symbol }}</span></h1>
             <p v-if="view === 'overview'">{{ t.overviewHint }}</p><p v-if="view === 'detail' && latest">{{ latest.date }} · {{ latest.exchange === 'otc' ? '上櫃' : '上市' }} · {{ t.rawPrice }}</p></div>
           <div v-if="view === 'overview' || view === 'stocks'" class="heading-actions">
             <span class="date-chip" :title="'下載 ' + showTime(dashboard.downloaded)">上市 <strong>{{ dashboard.date || t.none }}</strong></span>
@@ -322,7 +340,8 @@ onBeforeUnmount(() => {
           <p>{{ t.noClosing }}</p><p><a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">{{ t.tradingView }}</a> · Apache-2.0</p>
         </section>
         <footer><span>{{ t.notice }}</span><a href="https://data.gov.tw/license" target="_blank" rel="noopener noreferrer">證交所／櫃買中心 · {{ t.openLicense }}</a></footer>
-      </main>
+      </VMain>
     </div>
   </div>
+  </VApp>
 </template>
