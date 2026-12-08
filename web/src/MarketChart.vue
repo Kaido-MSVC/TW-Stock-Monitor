@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useTheme } from 'vuetify'
 import { CandlestickSeries, ColorType, createChart, CrosshairMode, HistogramSeries, LineSeries } from 'lightweight-charts'
 import type { IChartApi, ISeriesApi, MouseEventParams } from 'lightweight-charts'
 import type { Market } from './types'
@@ -8,9 +9,11 @@ import type { Bar } from './analysis'
 import type { IndicatorLine } from './indicators'
 import { format } from './quotes'
 import { t } from './strings'
+import { colors as themeColors } from './vuetify'
 
 type ChartBar = Bar & { partialPeriod?: boolean }
-const props = defineProps<{ bars?: ChartBar[]; markets?: Market[]; dark: boolean; analytics?: IndicatorLine[]; index?: boolean }>()
+const props = defineProps<{ bars?: ChartBar[]; markets?: Market[]; analytics?: IndicatorLine[]; index?: boolean }>()
+const chartTheme = useTheme()
 const colors = ['#b97a25', '#5876d7', '#9c61ce', '#1b8eaa', '#ca596a', '#578653', '#4777ab', '#a66861', '#517ec3']
 const host = ref<HTMLElement>()
 const cursor = ref('')
@@ -40,20 +43,18 @@ function color(bar: Bar) {
 }
 
 function theme() {
-  const dark = props.dark
-  const grid = dark ? '#293649' : '#e9edf4'
-  const edge = dark ? '#39475e' : '#d7deea'
+  const colors = chartTheme.current.value.dark ? themeColors.dark : themeColors.light
   chart?.applyOptions({
     layout: {
-      background: { type: ColorType.Solid, color: dark ? '#192433' : '#ffffff' },
-      textColor: dark ? '#becbe1' : '#4f5e78',
-      panes: { separatorColor: edge, separatorHoverColor: grid },
+      background: { type: ColorType.Solid, color: colors.surface },
+      textColor: colors.muted,
+      panes: { separatorColor: colors.divider, separatorHoverColor: colors.soft },
     },
-    grid: { vertLines: { color: grid }, horzLines: { color: grid } },
-    rightPriceScale: { borderColor: edge },
-    timeScale: { borderColor: edge },
+    grid: { vertLines: { color: colors.soft }, horzLines: { color: colors.soft } },
+    rightPriceScale: { borderColor: colors.divider },
+    timeScale: { borderColor: colors.divider },
   })
-  line.applyOptions({ color: dark ? '#9baeff' : '#4054c6' })
+  line.applyOptions({ color: colors.primary })
 }
 
 function colorOf(index: number) {
@@ -156,7 +157,7 @@ watch(() => [props.bars, props.markets, props.analytics], ([bars, markets], [pre
   if (bars !== previousBars || markets !== previousMarkets) paint()
   else paintIndicators()
 }, { flush: 'post' })
-watch(() => props.dark, () => { if (chart) theme() })
+watch(chartTheme.current, () => { if (chart) theme() })
 onBeforeUnmount(() => {
   chart?.unsubscribeCrosshairMove(crosshair)
   chart?.timeScale().unsubscribeSizeChange(fitOnResize)

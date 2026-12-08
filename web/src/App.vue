@@ -298,7 +298,7 @@ onBeforeUnmount(() => {
           </PanelEmpty>
           <ReferencePanel v-if="overviewExchange === 'otc'" exchange="otc-market" code="market" />
           <section v-if="overviewExchange === 'listed' && dashboard.markets.length" class="panel chart-panel">
-            <div class="section-head"><h2>{{ t.chartIndex }}</h2><div class="chart-options"><small>{{ t.marketDay }} {{ market?.date }}</small><VBtn color="primary" variant="text" type="button" @click="go('index')">歷史 K 線 →</VBtn></div></div><Chart :markets="dashboard.markets" :dark="dark" />
+            <div class="section-head"><h2>{{ t.chartIndex }}</h2><div class="chart-options"><small>{{ t.marketDay }} {{ market?.date }}</small><VBtn color="primary" variant="text" type="button" @click="go('index')">歷史 K 線 →</VBtn></div></div><Chart :markets="dashboard.markets" />
           </section>
           <p v-if="overviewExchange === 'listed' && dashboard.date" class="chart-note">上市法人買賣超請查閱<a href="https://www.twse.com.tw/zh/trading/foreign/bfi82u.html" target="_blank" rel="noopener noreferrer">證交所官方報表</a>。</p>
           <section v-if="marketQuotes.length" class="panel">
@@ -334,11 +334,11 @@ onBeforeUnmount(() => {
             <label class="history-filter">證券代號 <input v-model="lookupCode" maxlength="12" pattern="[0-9A-Za-z]{2,12}" placeholder="例如 2330" required></label>
             <VBtn type="submit">查詢個股</VBtn>
           </form>
-          <HistoryPanel v-if="symbol" :key="symbol" :code="symbol" :dark="dark" :otc="latest?.exchange === 'otc'" :snapshot="lastUpdate" @refreshed="reload().catch(fail)" />
+          <HistoryPanel v-if="symbol" :key="symbol" :code="symbol" :otc="latest?.exchange === 'otc'" :snapshot="lastUpdate" @refreshed="reload().catch(fail)" />
           <PanelEmpty v-else class="panel">{{ t.noDetail }}</PanelEmpty>
           <ReferencePanel v-if="latest" :code="latest.code" :exchange="latest.exchange ?? 'listed'" />
         </template>
-        <HistoryPanel v-else-if="view === 'index'" code="TAIEX" :dark="dark" :snapshot="lastUpdate" />
+        <HistoryPanel v-else-if="view === 'index'" code="TAIEX" :snapshot="lastUpdate" />
         <section v-else-if="view === 'settings'" class="panel">
           <div class="setting-row"><h2>{{ t.theme }}</h2><div class="theme-options"><VBtn v-for="option in themeOptions" :key="option" type="button" :aria-pressed="settings.theme === option" :disabled="saving || loading" @click="applySettings({ ...settings, theme:option })">{{ t[option] }}</VBtn></div></div>
           <label class="setting-row"><div><strong>{{ t.auto }}</strong><p>{{ t.autoHint }}</p></div><input type="checkbox" :checked="settings.auto" :disabled="saving || loading" @change="applySettings({ ...settings, auto:($event.target as HTMLInputElement).checked })"></label>

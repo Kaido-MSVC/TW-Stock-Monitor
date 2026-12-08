@@ -12,7 +12,7 @@ import type { Indicator } from './indicators'
 import { direction, format, signed } from './quotes'
 import { t } from './strings'
 
-const props = defineProps<{ code: string; dark: boolean; snapshot: string; otc?: boolean }>()
+const props = defineProps<{ code: string; snapshot: string; otc?: boolean }>()
 const emit = defineEmits<{ refreshed: [] }>()
 const index = computed(() => props.code === 'TAIEX')
 const first = computed(() => index.value ? '1999-01-05' : '2010-01-04')
@@ -229,11 +229,11 @@ onBeforeUnmount(() => current?.abort())
         <VBtn v-if="busy" type="button" @click="cancel">取消</VBtn>
       </div>
       <div v-if="!index && interval === 'day'" class="chart-options" role="group" aria-label="移動平均線">
-        <VBtn v-for="period in averagePeriods" :key="period" class="ma" :aria-pressed="averages.includes(period)"
+        <VBtn v-for="period in averagePeriods" :key="period" :aria-pressed="averages.includes(period)"
           type="button" @click="toggleAverage(period)">MA{{ period }}</VBtn>
       </div>
     </div>
-    <div v-if="!index && interval === 'day'" class="history-controls chart-options">
+    <div v-if="!index && interval === 'day'" class="history-controls chart-options indicator-controls">
       <label class="history-filter">技術指標
         <select v-model="indicator"><option value="">關閉</option>
           <option v-for="(label, key) in indicatorNames" :key="key" :value="key">{{ label }}</option>
@@ -258,7 +258,7 @@ onBeforeUnmount(() => current?.abort())
       <PanelStatus v-if="sourceStatus?.warning" tone="warning"><strong v-if="sourceStatus.offline">離線／來源異常 · </strong>{{ sourceStatus.warning }}</PanelStatus>
       <PanelStatus v-if="feedback">{{ feedback }}</PanelStatus>
     </div>
-    <MarketChart v-if="points.length" :bars="points" :dark="dark" :index="index" :analytics="analytics" />
+    <MarketChart v-if="points.length" :bars="points" :index="index" :analytics="analytics" />
     <PanelEmpty v-else-if="!busy">這段期間沒有本機行情。可重新整理近期盤後資料。<template v-if="!otc">也可匯入指定月份的 CSV。</template></PanelEmpty>
     <div class="history-meta">
       <span v-if="visible.length">交易日期 <b>{{ visible[0].date }} ～ {{ visible.at(-1)?.date }}</b></span>
