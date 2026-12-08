@@ -8,8 +8,9 @@
 | SQLite | SQLite 3.54.1 及 modernc.org/sqlite 1.63.0 | SQLite 為公有領域、Go 驅動為 BSD-3-Clause。Go 建置資訊顯示 `CGO_ENABLED=0`。保留 upstream 的 LICENSE、LICENSE-SQLITE、LICENSE-3RD-PARTY 等。 [SQLite 授權](https://sqlite.org/copyright.html) |
 | Go 相依 | 依 Windows amd64 Go 建置資訊的實際模組清單 | MIT／BSD-3-Clause。每個模組原文及 modernc 上游繼承聲明附在 `licenses/`。Go 模組圖上的純開發項目依上游授權，掃描到 MPL 等上游圖項目不代表已連入 Windows EXE。 |
 | Vue | 3.5.46 與四個 Vue 執行期子套件 | MIT，保留 npm 原文。 |
+| Vuetify | Vuetify 4.3.6、@vuetify/v0 1.4.0 | MIT，根據鎖定版本套件的 LICENSE.md 核對著作權與條文。以本機 SPDX MIT 範本填入兩者上游聲明，隨附於 licenses/vuetify 及 licenses/vuetify-v0。 |
 | 圖表 | Lightweight Charts 5.3.0 及 fancy-canvas 2.1.0 | Apache-2.0 與 MIT。保留 npm 隨附 LICENSE，並從相符官方標籤取得 NOTICE 及 fancy-canvas LICENSE。圖表的 `attributionLogo` 已啟用，另有可見的 TradingView 連結，About 頁也有歸屬資訊。 [Lightweight Charts NOTICE](https://github.com/tradingview/lightweight-charts/blob/v5.3.0/NOTICE) · [fancy-canvas LICENSE](https://github.com/tradingview/fancy-canvas/blob/2.1.0/LICENSE) |
-| 建置與驗證工具 | TypeScript 6.0.3、Vite 8.4.0、Vue 外掛 6.0.11、vue-tsc 3.3.14、ESLint、tsx、Playwright | 開發期執行，工具本體與 node_modules 未隨附。TypeScript 和 Playwright 採 Apache-2.0，Vite、Vue 外掛與 vue-tsc 採 MIT；完整鎖定版清單見 package-lock.json。 |
+| 建置與驗證工具 | TypeScript 6.0.3、Vite 8.4.0、Vue 外掛 6.0.11、vue-tsc 3.3.14、ESLint、tsx、Playwright | 開發期執行，工具本體與 node_modules 未隨附。TypeScript 和 Playwright 採 Apache-2.0，Vite、Vue 外掛與 vue-tsc 採 MIT；完整鎖定版清單見 pnpm-lock.yaml。 |
 | 字型及圖示 | Windows／瀏覽器系統字型及專案自有標誌 | 系統字型依使用者環境提供。自有標誌及 CSS 隨 MIT 程式碼發行，未打包字型。 |
 
 `THIRD_PARTY_NOTICES.txt` 是散布成品的索引，`licenses/` 中保留完整元件聲明。Windows 版本資源由自有 `release/version.rc` 產生。Portable 候選 ZIP 未攜帶行情快取、建置工具或使用者資料。資料引用與匯出須遵守官方顯名要求。

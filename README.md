@@ -1,4 +1,4 @@
-# TW Stock Monitor v1.0.0
+# TW Stock Monitor v1.1.0
 
 [English README](README.en.md)
 
@@ -51,5 +51,5 @@ TW Stock Monitor 是非官方的台股盤後行情查詢與分析工具，涵蓋
 
 ## 從原始碼建置
 
-在原始碼根目錄準備 Go 1.27.4、Node.js 26.14.0、npm 12.2.3 與 x64 MinGW `windres`，再執行 `.\scripts\build.ps1` 及 `.\scripts\package.ps1`。`BUILD.md` 收錄開發模式及測試方式。
+在原始碼根目錄準備 Go 1.27.4、Node.js 26.14.0、pnpm 12.26.0 與 x64 MinGW `windres`，再執行 `.\scripts\build.ps1` 及 `.\scripts\package.ps1`。`BUILD.md` 收錄開發模式及測試方式。
 

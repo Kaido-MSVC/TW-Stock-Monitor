@@ -24,7 +24,7 @@ import (
 	"unicode"
 )
 
-const version = "1.0.0"
+const version = "1.1.0"
 
 var (
 	errBusy     = errors.New("已有更新作業執行中")

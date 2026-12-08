@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 $exe = 'build/TWStockMonitor.exe'
 $version = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
-if ($version -ne '1.0.0') { throw 'Unexpected EXE version.' }
+if ($version -ne '1.1.0') { throw 'Unexpected EXE version.' }
 $destination = "dist/v$version"
 $zip = Join-Path $destination "TW-Stock-Monitor-$version-x64-Portable.zip"
 $looseExe = Join-Path $destination 'TWStockMonitor.exe'

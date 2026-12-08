@@ -9,6 +9,7 @@ import { chromium, firefox } from 'playwright'
 
 const exe = resolve(process.argv[2] ?? 'build/TWStockMonitor.exe')
 const output = resolve(process.argv[3] ?? 'build/browser-test')
+const expectedVersion = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version
 await mkdir(output, { recursive: true })
 const dataDir = await mkdtemp(join(tmpdir(), 'twstock-accept-'))
 const windir = process.env.SystemRoot
@@ -43,7 +44,7 @@ function count(selector,n,page) {
 async function open(page,address) {
   const start = performance.now()
   await page.goto(address)
-  await page.locator('.sidebar-foot small').filter({ hasText:'v1.0.0' }).waitFor({ state:'attached' })
+  await page.locator('.sidebar-foot').getByText('v' + expectedVersion, {exact:true}).waitFor({ state:'attached' })
   assert.equal(new URL(page.url()).hash,'')
   return performance.now() - start
 }
@@ -105,7 +106,11 @@ try {
   assert.equal((await page.request.get(first.origin + '/api/session')).status(),401)
   assert.equal((await page.request.get(first.origin + '/monitor.sqlite')).status(),404)
   await page.reload()
-  await page.locator('.sidebar-foot small').filter({hasText:'v1.0.0'}).waitFor()
+  await page.locator('.sidebar-foot').getByText('v' + expectedVersion, {exact:true}).waitFor()
+  await page.keyboard.press('Tab')
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'skip-link')
+  await page.keyboard.press('Enter')
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'main-content')
   await page.screenshot({path:join(output,'first-launch.png')})
   const lock = spawnSync(exe,flags,{ env:baseEnv,encoding:'utf8',windowsHide:true,timeout:3000 })
   assert.equal(lock.status,1)
@@ -224,7 +229,8 @@ try {
   await page.getByRole('button',{name:/主題/}).click()
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
   await page.getByRole('button',{name:/主題/}).click()
-  await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
+  await page.locator('.v-application.v-theme--dark').waitFor()
+  assert.equal(await page.locator('h1').evaluate(node => getComputedStyle(node).color), 'rgb(230, 235, 250)')
   await page.screenshot({path:join(output,'stock-dark.png'),fullPage:true})
   await page.setViewportSize({width:390,height:844})
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))

@@ -1,4 +1,4 @@
-# TW Stock Monitor v1.0.0
+# TW Stock Monitor v1.1.0
 
 [繁體中文 README](README.md)
 
@@ -49,5 +49,5 @@ Charts use TradingView Lightweight Charts™, Copyright (с) 2025 TradingView, I
 
 ## Build from source
 
-Install Go 1.27.4, Node.js 26.14.0, npm 12.2.3, and x64 MinGW `windres`. From the source root, run `.\scripts\build.ps1` and `.\scripts\package.ps1`. See `BUILD.md` in the source tree for development and test commands.
+Install Go 1.27.4, Node.js 26.14.0, pnpm 12.26.0, and x64 MinGW `windres`. From the source root, run `.\scripts\build.ps1` and `.\scripts\package.ps1`. See `BUILD.md` in the source tree for development and test commands.
 
