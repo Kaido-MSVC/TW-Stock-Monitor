@@ -1,5 +1,11 @@
 # 變更紀錄
 
+## v1.1.1
+
+- 更新 Vue、Vuetify、Lightweight Charts、Go 工具鏈與 SQLite 驅動程式。
+- 更新 pnpm、Vite、ESLint 及測試工具，修正開發期檔名比對套件的五項 CVE。
+- 保留原有的 API、設定格式及資料庫結構。相依套件版本及本機驗證結果見 [維護報告](docs/V1.1.1_MAINTENANCE.md)。
+
 ## v1.1.0
 
 - 採用 Vuetify 4 更新市場總覽、行情清單、個股與指數分析、公開公告及設定。

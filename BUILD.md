@@ -1,13 +1,15 @@
 # 建置 TW Stock Monitor
 
-使用 Windows x64、Go 1.27.4、Node.js 26.14.0、pnpm 12.26.0 與可執行的 x64 MinGW `windres`。後者只用於 Windows VERSIONINFO 資源。正式 Go EXE 以 CGO 關閉建置。
+本次驗證環境使用 Windows x64、Go 1.27.5、Node.js 26.15.1、pnpm 12.31.0 與可執行的 x64 MinGW `windres`。後者只用於 Windows VERSIONINFO 資源。正式 Go EXE 以 CGO 關閉建置。
+
+Go 模組維持 `go 1.27.4`，並指定 `toolchain go1.27.5`。建置時可用 `go -C backend version` 確認實際使用的工具鏈。兩份 README 列出原有的 Node.js 26.14.0 建置版本。
 
 ```powershell
 .\scripts\build.ps1
 .\scripts\package.ps1
 ```
 
-建置指令使用 `pnpm install --frozen-lockfile`，依 `pnpm-lock.yaml` 安裝前端套件，再將 Vite 輸出寫入 `backend/webdist` 供 Go 嵌入。Go 模組及校驗值位於 `backend/go.mod` 和 `backend/go.sum`。封裝會檢查 EXE 版本，並在 `dist/v1.1.0` 產生 ZIP、獨立 EXE 及 SHA-256 清單。
+建置指令使用 `pnpm install --frozen-lockfile`，依 `pnpm-lock.yaml` 安裝前端套件，再將 Vite 輸出寫入 `backend/webdist` 供 Go 嵌入。Go 模組及校驗值位於 `backend/go.mod` 和 `backend/go.sum`。封裝會檢查 EXE 版本，並在 `dist/v1.1.1` 產生 ZIP、獨立 EXE 及 SHA-256 清單。
 
 ## 本機開發與測試
 

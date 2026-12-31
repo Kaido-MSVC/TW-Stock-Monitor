@@ -1,20 +1,20 @@
-TW Stock Monitor v1.1.0 third-party notices
+TW Stock Monitor v1.1.1 third-party notices
 
 Frontend runtime embedded in the executable
-- Vue 3.5.46 and Vue shared, reactivity, runtime-core, runtime-dom 3.5.46 (MIT).
-- Vuetify 4.3.6 and @vuetify/v0 1.4.0 (MIT). See licenses/vuetify and licenses/vuetify-v0.
-- TradingView Lightweight Charts 5.3.0 (Apache-2.0). See licenses/lightweight-charts.
+- Vue 3.5.48 and Vue shared, reactivity, runtime-core, runtime-dom 3.5.48 (MIT).
+- Vuetify 4.4.3 and @vuetify/v0 1.5.1 (MIT). See licenses/vuetify and licenses/vuetify-v0.
+- TradingView Lightweight Charts 5.4.0 (Apache-2.0). See licenses/lightweight-charts.
 - fancy-canvas 2.1.0 (MIT). See licenses/fancy-canvas.
 
 TradingView Lightweight Charts™
 Copyright (с) 2025 TradingView, Inc. https://www.tradingview.com/
 
 Go toolchain runtime and linked modules
-- Go 1.27.4 runtime, standard library, vendored x/crypto, x/net, x/sys and x/text (BSD-3-Clause and associated patent grants). See licenses/go-1.27.4.
-- modernc.org/sqlite 1.63.0 (BSD-3-Clause), including SQLite 3.54.1 (public domain).
-- modernc.org/libc 1.80.1, mathutil 1.7.1, memory 1.12.1 (BSD-3-Clause and bundled third-party notices).
-- golang.org/x/sys 0.49.0 and github.com/remyoudompheng/bigfft (BSD-3-Clause).
-- github.com/dustin/go-humanize 1.1.0, github.com/mattn/go-isatty 0.0.24 and github.com/ncruces/go-strftime 1.1.0 (MIT).
+- Go 1.27.5 runtime, standard library, vendored x/crypto, x/net, x/sys and x/text (BSD-3-Clause and associated patent grants). See licenses/go-1.27.5.
+- modernc.org/sqlite 1.64.0 (BSD-3-Clause), including SQLite 3.54.1 (public domain).
+- modernc.org/libc 1.80.1, mathutil 1.7.1, memory 1.13.2 (BSD-3-Clause and bundled third-party notices).
+- golang.org/x/sys 0.51.0 and github.com/remyoudompheng/bigfft (BSD-3-Clause).
+- github.com/dustin/go-humanize 1.1.0, github.com/mattn/go-isatty 0.0.24 and github.com/ncruces/go-strftime 1.3.0 (MIT).
 
 The licenses directory includes upstream texts, copyright notices, and inherited third-party material notices. Build and test dependencies are listed separately in docs/LICENSE_REVIEW.md in the source tree. Government data attribution is in DATA_LICENSE.txt.
 
